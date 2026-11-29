@@ -1,4 +1,4 @@
-MICHIGAN HUNTING MAP - version 3 (updated Nov 5, 2026)
+MICHIGAN HUNTING MAP - version 3 (updated Nov 29, 2026)
 
 What it is
   A web map for hunting Michigan and West Virginia: satellite / hybrid / topo base maps,
@@ -40,6 +40,16 @@ Using it
                    top right are the forecast for the middle of the map at the slider's
                    time ("+6h" when not now). Tap it for sky, feels-like, rain/snow
                    chance, wind, clouds and humidity. Updates as you move the map.
+  Radar        - (Layers tab, Wind and weather > Radar) NWS weather radar for rain and snow,
+                 a new frame every 5 minutes; the time of the latest shows next to the
+                 name. Play loops the last hour so you can see which way it is moving and
+                 how fast; the slider steps through it by hand. Fill sets how see-through it
+                 is. Colors: light blue light, green rain, yellow moderate, red heavy,
+                 pink hail. Snow shows lighter than it really is. Measured (past) radar,
+                 not a forecast, and separate from the forecast Time slider. US only, so it
+                 covers Michigan and West Virginia. Off by default; when off nothing is
+                 downloaded. From the Iowa Environmental Mesonet (Iowa State University),
+                 free, no key. Needs signal.
   Hunting only - shows just state forest, state game areas / WMAs, state parks,
                  national forest, BLM land, Corps of Engineers lakes and joint
                  state / federal land (mostly WMAs)

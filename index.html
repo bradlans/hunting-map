@@ -141,6 +141,9 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
 .fc-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 2px 0 6px; }
 .fc-row input { flex: 1; min-width: 0; accent-color: var(--blaze); }
 .fc-row .fc-when { min-width: 92px; text-align: right; color: var(--fg); font-weight: 600; font-size: 12.5px; }
+.fc-row .radar-play { flex: none; min-width: 58px; justify-content: center; padding: 4px 8px; font-size: 12.5px; }
+.fc-row .radar-play[aria-pressed="true"] { background: var(--blaze); color: var(--blaze-ink); border-color: var(--blaze); }
+#wxSec .radar-legend { padding: 0 0 4px; }
 /* Weather chip: first in the top-right control column, narrow so it clears the top bar */
 .wx-holder { clear: both; }
 .wx-chip {
@@ -480,6 +483,24 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
           <p class="small">The icon at the top right shows the forecast for the middle of the map at this time; tap it for details. Same time as the wind slider.</p>
         </div>
       </div>
+      <!-- Radar (radar.js): measured, the past hour. Its own slider, not the forecast time. -->
+      <div class="tnode top">
+        <div class="trow"><button type="button" class="twisty" aria-expanded="false" aria-controls="kids-radar" aria-label="Show or hide Radar"></button>
+          <label class="row"><input type="checkbox" id="chkRadar"><span class="lbl">Radar <small class="cnt" id="radarStamp"></small></span></label></div>
+        <div class="kids leaves" id="kids-radar" hidden>
+          <div class="fc-row"><button type="button" class="btn radar-play" id="radarPlay" aria-pressed="false">Play</button><input type="range" id="radarFrame" min="0" max="12" value="12" aria-label="Radar time, the last hour"><span class="fc-when" id="radarWhen">Latest</span></div>
+          <div class="fc-row"><span>Fill</span><input type="range" id="radarOpacity" min="20" max="100" value="70" aria-label="Radar opacity"><span class="fc-when" id="radarOpacityVal">70%</span></div>
+          <div class="crop-legend radar-legend" aria-hidden="true" style="padding-top:0">
+            <span><i style="background:#04e9e7"></i>Light</span>
+            <span><i style="background:#01c501"></i>Rain</span>
+            <span><i style="background:#fdf802"></i>Moderate</span>
+            <span><i style="background:#fd0000"></i>Heavy</span>
+            <span><i style="background:#f800fd"></i>Hail</span>
+          </div>
+          <p class="small" id="radarStatus"></p>
+          <p class="small">NWS weather radar, a new frame every 5 minutes. Play loops the last hour so you can see which way rain or snow is moving. Snow shows lighter than it is. Measured, not a forecast.</p>
+        </div>
+      </div>
     </section>
 
     <details class="extras" id="extras">
@@ -598,15 +619,16 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="app.js?v=20261106a"></script>
-<script src="pins.js?v=20261106a"></script>
-<script src="hap.js?v=20261106a"></script>
-<script src="cf.js?v=20261106a"></script>
-<script src="parcels.js?v=20261106a"></script>
-<script src="compass.js?v=20261106a"></script>
-<script src="measure.js?v=20261106a"></script>
-<script src="friends.js?v=20261106a"></script>
-<script src="route.js?v=20261106a"></script>
-<script src="wx.js?v=20261106a"></script>
+<script src="app.js?v=20261129a"></script>
+<script src="pins.js?v=20261129a"></script>
+<script src="hap.js?v=20261129a"></script>
+<script src="cf.js?v=20261129a"></script>
+<script src="parcels.js?v=20261129a"></script>
+<script src="compass.js?v=20261129a"></script>
+<script src="measure.js?v=20261129a"></script>
+<script src="friends.js?v=20261129a"></script>
+<script src="route.js?v=20261129a"></script>
+<script src="wx.js?v=20261129a"></script>
+<script src="radar.js?v=20261129a"></script>
 </body>
 </html>

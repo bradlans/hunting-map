@@ -20,6 +20,15 @@
   const POLL_FAST = 15e3, POLL_SLOW = 60e3; // look for friends' new spots (fast while someone is active)
   const GOOD_FIX = 25, FIRST_WAIT = 20e3; // meters; how long to hold out for a good first fix
   const COLOR = '#8e5cff', STALE = '#9a9a9a', STALE_AFTER = 10 * 60e3;
+  // A dot fades from purple to gray between 5 and 10 minutes old, and pulses while it is fresh
+  // (under 2 minutes) and accurate (GPS within 20 m, about 22 yd).
+  const FADE_FROM = 5 * 60e3, FRESH = 2 * 60e3, SHARP = 20;
+  const C0 = [0x8e, 0x5c, 0xff], C1 = [0x9a, 0x9a, 0x9a];
+  function dotColor(f) {
+    const k = Math.max(0, Math.min(1, (Date.now() - f.at - FADE_FROM) / (STALE_AFTER - FADE_FROM)));
+    return 'rgb(' + C0.map((v, i) => Math.round(v + (C1[i] - v) * k)).join(',') + ')';
+  }
+  const pulsing = f => Date.now() - f.at < FRESH && f.acc > 0 && f.acc <= SHARP;
 
   const st = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })();
   function saveSt() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* storage blocked */ } }
@@ -251,7 +260,7 @@
         const r0 = (f.acc || 0) / (78271.517 * Math.cos(rad(f.lat)));
         return {
           type: 'Feature', geometry: { type: 'Point', coordinates: [f.lng, f.lat] },
-          properties: { path: f.path, label: f.name + ' · ' + ago(f.at), stale: Date.now() - f.at > STALE_AFTER, r0, r24: r0 * 2 ** 24 },
+          properties: { path: f.path, label: f.name + ' · ' + ago(f.at), stale: Date.now() - f.at > STALE_AFTER, color: dotColor(f), pulse: pulsing(f), r0, r24: r0 * 2 ** 24 },
         };
       }),
     };
@@ -262,11 +271,14 @@
     map.addLayer({ id: 'friends-acc', type: 'circle', source: 'friends',
       paint: {
         'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 0, ['get', 'r0'], 24, ['get', 'r24']],
-        'circle-color': ['case', ['get', 'stale'], STALE, COLOR], 'circle-opacity': 0.16,
-        'circle-stroke-color': ['case', ['get', 'stale'], STALE, COLOR], 'circle-stroke-width': 1, 'circle-stroke-opacity': 0.5,
+        'circle-color': ['get', 'color'], 'circle-opacity': 0.16,
+        'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 1, 'circle-stroke-opacity': 0.5,
       } });
+    // Fresh, accurate spots: a ring that grows and fades out behind the dot.
+    map.addLayer({ id: 'friends-pulse', type: 'circle', source: 'friends', filter: ['==', ['get', 'pulse'], true],
+      paint: { 'circle-radius': 8, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': COLOR, 'circle-stroke-width': 3, 'circle-stroke-opacity': 0 } });
     map.addLayer({ id: 'friends-dot', type: 'circle', source: 'friends',
-      paint: { 'circle-radius': 8, 'circle-color': ['case', ['get', 'stale'], STALE, COLOR], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 } });
+      paint: { 'circle-radius': 8, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 } });
     map.addLayer({ id: 'friends-label', type: 'symbol', source: 'friends',
       layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Medium'], 'text-size': 12, 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-allow-overlap': true },
       paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,.85)', 'text-halo-width': 1.4 } });
@@ -276,7 +288,7 @@
     el.className = 'pop';
     const w = whereIs(f);
     el.innerHTML = '<h4>' + esc(f.name) + '</h4>' +
-      '<div class="tag"><i style="background:' + (Date.now() - f.at > STALE_AFTER ? STALE : COLOR) + '"></i>Friend location</div>' +
+      '<div class="tag"><i style="background:' + dotColor(f) + '"></i>Friend location</div>' +
       '<dl><dt>Last seen</dt><dd>' + esc(ago(f.at)) + ' (' + esc(new Date(f.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + ')</dd>' +
       (w ? '<dt>From you</dt><dd>' + esc(w) + '</dd>' : '') +
       (f.acc ? '<dt>Accuracy</dt><dd>within about ' + Math.max(1, Math.round(f.acc * 1.0936)) + ' yd (shaded ring)</dd>' : '') +
@@ -304,6 +316,7 @@
   // ---- Friends button and sheet --------------------------------------------------------------
   function render() {
     if (map.getSource('friends')) map.getSource('friends').setData(geojson());
+    startPulse();
     const on = sharing();
     const btn = $('btnFriends');
     btn.classList.toggle('sharing', on);
@@ -325,7 +338,7 @@
         : myPos ? 'On. Waiting for a sharper GPS fix (now within ' + Math.round(myAcc * 1.0936) + ' yd)...' : 'On. Getting a GPS fix...'));
     $('chkAwake').checked = !!st.awake;
     $('friendList').innerHTML = friends.length
-      ? friends.map(f => '<li data-friend="' + esc(f.path) + '"><i style="background:' + (Date.now() - f.at > STALE_AFTER ? STALE : COLOR) + '"></i>' +
+      ? friends.map(f => '<li data-friend="' + esc(f.path) + '"><i class="' + (pulsing(f) ? 'fresh' : '') + '" style="background:' + dotColor(f) + '"></i>' +
           '<span class="t">' + esc(f.name) + '<small>' + esc([whereIs(f), 'seen ' + ago(f.at)].filter(Boolean).join(' · ')) + '</small></span></li>').join('')
       : '<li class="empty">Nobody else is sharing right now.</li>';
   }
@@ -369,9 +382,28 @@
     if (sharing()) { send(); keepAwake(); } else if (st.until) stopSharing(true);
     poll().then(startPolling);
   });
-  setInterval(render, 30e3); // keep "x min ago" current
+  setInterval(render, 15e3); // keep "x min ago", the fade and the pulse current
 
-  window.MHM.onLoad(initLayers);
+  // Pulse: one ring every 1.6 s, only while a pulsing dot exists and the page is on screen.
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let pulseRaf = 0;
+  function pulseFrame(now) {
+    pulseRaf = 0;
+    if (document.hidden || !map.getLayer('friends-pulse') || !friends.some(pulsing)) return;
+    const k = (now % 1600) / 1600;
+    map.setPaintProperty('friends-pulse', 'circle-radius', 8 + 18 * k);
+    map.setPaintProperty('friends-pulse', 'circle-stroke-opacity', 0.75 * (1 - k));
+    pulseRaf = requestAnimationFrame(pulseFrame);
+  }
+  function startPulse() {
+    if (pulseRaf || document.hidden || !friends.some(pulsing)) return;
+    if (reduced) { if (map.getLayer('friends-pulse')) { map.setPaintProperty('friends-pulse', 'circle-radius', 15); map.setPaintProperty('friends-pulse', 'circle-stroke-opacity', 0.5); } return; }
+    pulseRaf = requestAnimationFrame(pulseFrame);
+  }
+  setInterval(startPulse, 5e3);
+  document.addEventListener('visibilitychange', startPulse);
+
+  window.MHM.onLoad(() => { initLayers(); startPulse(); });
   if (sharing()) startWatch(); else if (st.until) stopSharing(true); // resume, or tidy up an expired share
   render();
   poll(true).then(startPolling, startPolling);

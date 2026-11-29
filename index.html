@@ -286,6 +286,26 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
 .type-row input[type="color"] { width: 30px; height: 30px; padding: 1px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); flex: none; }
 .type-row input.badge { width: 40px; text-align: center; text-transform: uppercase; flex: none; border: 1px solid var(--line); background: var(--bg); }
 .type-row .uses { font-size: 12px; color: var(--muted); min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+.badge-dot svg { display: block; }
+/* Quick buttons (quick.js): a pin on each layer row, and the pinned layers on the main screen */
+.qpin { flex: none; margin-left: auto; width: 30px; height: 30px; display: grid; place-items: center; background: none; border: 0; border-radius: 6px; color: var(--muted); opacity: .45; cursor: pointer; padding: 0; }
+.qpin:hover, .qpin:focus-visible { opacity: 1; background: var(--chip); }
+.qpin[aria-pressed="true"] { color: var(--blaze); opacity: 1; }
+.quick-bar { position: absolute; z-index: 4; right: calc(10px + env(safe-area-inset-right, 0px)); top: 220px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-height: 45vh; overflow-y: auto; pointer-events: none; padding: 2px; }
+.quick-bar .qbtn { pointer-events: auto; background: var(--bg); color: var(--fg); border: 0; border-radius: 9px; box-shadow: var(--shadow); padding: 7px 10px; font: 600 12.5px/1 var(--f-body); cursor: pointer; white-space: nowrap; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.quick-bar .qbtn.on { background: var(--blaze); color: var(--blaze-ink); }
+.quick-bar .qbtn.part { background: linear-gradient(90deg, var(--blaze) 50%, var(--bg) 50%); }
+.quick-bar .qbtn:not(.on):not(.part) { color: var(--muted); }
+.cone-tog { flex: none; width: 30px; height: 30px; display: grid; place-items: center; background: none; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); opacity: .5; cursor: pointer; padding: 0; }
+.cone-tog[aria-pressed="true"] { color: var(--blaze); border-color: var(--blaze); opacity: 1; }
+.icon-pick { flex: none; background: none; border: 1px dashed var(--line); border-radius: 8px; padding: 2px; cursor: pointer; display: grid; place-items: center; }
+.icon-pick:hover, .icon-pick:focus-visible { border-color: var(--blaze); }
+.icon-pick .badge-dot { width: 28px; height: 28px; }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 6px; padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
+.icon-grid button { width: 38px; height: 38px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); display: grid; place-items: center; cursor: pointer; padding: 0; font: 700 12px/1 var(--f-body); }
+.icon-grid button svg { display: block; }
+.icon-grid button.on { box-shadow: 0 0 0 3px var(--blaze); }
+.icon-grid .small { grid-column: 1 / -1; margin: 2px 0 0; font-size: 11px; }
 
 /* Placing a pin */
 .crosshair { position: absolute; z-index: 4; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; pointer-events: none; }
@@ -339,6 +359,9 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
 .friend-list { list-style: none; margin: 10px 0 6px; padding: 0; border-top: 1px solid var(--line); }
 .friend-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
 .friend-list li i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); flex: none; }
+.friend-list li i.fresh { animation: friend-pulse 1.6s ease-out infinite; }
+@keyframes friend-pulse { from { box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 0 0 0 rgba(142,92,255,.7); } to { box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 0 0 9px rgba(142,92,255,0); } }
+@media (prefers-reduced-motion: reduce) { .friend-list li i.fresh { animation: none; box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 0 0 4px rgba(142,92,255,.45); } }
 .friend-list li .t { flex: 1; min-width: 0; font-weight: 600; }
 .friend-list li .t small { display: block; font-weight: 400; color: var(--muted); font-size: 12.5px; }
 .friend-list li.empty { color: var(--muted); font-size: 13px; cursor: default; }
@@ -406,6 +429,7 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
     </section>
     <section class="sec">
       <h3>Folders <span><button class="btn ghost" id="btnShowAll">Show all</button><button class="btn ghost" id="btnHideAll">Hide all</button></span></h3>
+      <label class="row" id="pinsOnRow"><input type="checkbox" id="chkPinsOn" checked><span class="lbl">Show pins, lines and areas on the map</span></label>
       <div id="folderList"></div>
       <form class="inline" id="formFolder">
         <input type="text" id="newFolderName" placeholder="New folder, e.g. North 40" aria-label="New folder name" maxlength="40">
@@ -426,7 +450,7 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
   <div class="scroll" id="tab-types" role="tabpanel" aria-labelledby="tabbtn-types" hidden>
     <section class="sec">
       <h3>Pin types</h3>
-      <p class="small" style="margin:0 0 6px">These are the choices when you drop a pin. Edit the name, color or 1–2 letter badge. A type in use can't be deleted until its pins are changed.</p>
+      <p class="small" style="margin:0 0 6px">These are the choices when you drop a pin. Edit the name, color, and the badge: tap the round badge to pick a picture, or keep 1–2 letters. The cone button turns wind cones on or off for that type (on for stands and blinds to start). A type in use can't be deleted until its pins are changed.</p>
       <div id="typeList"></div>
       <form class="inline" id="formType">
         <input type="color" id="newTypeColor" value="#e2571c" aria-label="New type color">
@@ -483,7 +507,7 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
             </div>
             <p class="small" id="nearWind"></p>
           </div>
-          <label class="row"><input type="checkbox" id="chkCones"><span class="lbl">Cones at pins<span class="note">Where each pin's scent goes: longer with more wind, wider when light</span></span></label>
+          <label class="row"><input type="checkbox" id="chkCones"><span class="lbl">Cones at pins<span class="note">Where your scent goes from each stand or blind: longer with more wind, wider when light. Which pin types get cones: Pin types tab</span></span></label>
           <div class="extra-box"><p class="small" id="coneStatus"></p></div>
           <label class="row"><input type="checkbox" id="chkWindFlow"><span class="lbl">Flow<span class="note">Forecast streaks over the whole map</span></span></label>
           <div id="windFlowBox" class="extra-box" hidden></div>
@@ -530,6 +554,8 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
       </div>
       <label class="row"><input type="checkbox" id="chkTrees"><span class="lbl">Tree types <small>(DNR, US Forest Service)</small></span></label>
       <div id="treeBox" class="extra-box" hidden></div>
+      <label class="row"><input type="checkbox" id="chkThermals"><span class="lbl">Thermals <small>(terrain, sun, forecast)</small></span></label>
+      <div id="thermalBox" class="extra-box" hidden></div>
       <label class="row"><input type="checkbox" id="chkCrops"><span class="lbl">Crop fields <small>(USDA)</small></span></label>
       <div id="cropBox" hidden></div>
     </details>
@@ -636,16 +662,18 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="app.js?v=20261129c"></script>
-<script src="pins.js?v=20261129c"></script>
-<script src="hap.js?v=20261129c"></script>
-<script src="cf.js?v=20261129c"></script>
-<script src="parcels.js?v=20261129c"></script>
-<script src="compass.js?v=20261129c"></script>
-<script src="measure.js?v=20261129c"></script>
-<script src="friends.js?v=20261129c"></script>
-<script src="route.js?v=20261129c"></script>
-<script src="wx.js?v=20261129c"></script>
-<script src="radar.js?v=20261129c"></script>
+<script src="app.js?v=20261129e"></script>
+<script src="icons.js?v=20261129e"></script>
+<script src="pins.js?v=20261129e"></script>
+<script src="hap.js?v=20261129e"></script>
+<script src="cf.js?v=20261129e"></script>
+<script src="parcels.js?v=20261129e"></script>
+<script src="compass.js?v=20261129e"></script>
+<script src="measure.js?v=20261129e"></script>
+<script src="friends.js?v=20261129e"></script>
+<script src="route.js?v=20261129e"></script>
+<script src="wx.js?v=20261129e"></script>
+<script src="radar.js?v=20261129e"></script>
+<script src="quick.js?v=20261129e"></script>
 </body>
 </html>

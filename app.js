@@ -478,7 +478,7 @@
     const html = parcel && !hits.length ? '<div class="pop">' + window.MHM.parcelHtml(parcel) + '</div>'
       : landHtml(hits) + (parcel ? '<div class="pop">' + window.MHM.parcelHtml(parcel) + '</div>' : '');
     // Extras add their own sections, only while they're switched on (trees.js, crops.js).
-    const extras = [window.MHM.conePop, window.MHM.windFlowPop, window.MHM.treePop, window.MHM.cropPop].map(f => f && f(e.lngLat, e.point)).filter(Boolean);
+    const extras = [window.MHM.conePop, window.MHM.windFlowPop, window.MHM.thermalPop, window.MHM.treePop, window.MHM.cropPop].map(f => f && f(e.lngLat, e.point)).filter(Boolean);
     if (!extras.length) { openPopup(e.lngLat, html); return; }
     const el = document.createElement('div'); el.innerHTML = html; extras.forEach(x => el.appendChild(x));
     openPopup(e.lngLat, el);
@@ -513,7 +513,9 @@
     { chk: 'chkTrees', key: 'mhm.trees.v1', file: 'trees.js', api: 'trees', name: 'Tree types' },
     { chk: 'chkCrops', key: 'mhm.crops.v1', file: 'crops.js', api: 'crops', name: 'Crop fields' },
     { chk: 'chkWindFlow', key: 'mhm.windflow.v1', file: 'windflow.js', api: 'windflow', name: 'Wind flow' },
+    { chk: 'chkThermals', key: 'mhm.thermals.v1', file: 'thermals.js', api: 'thermals', name: 'Thermals' },
   ].forEach(x => {
+    if (!$(x.chk)) return; // an older cached page without this checkbox (GitHub Pages ignores ?v=)
     const pref = () => { try { return JSON.parse(localStorage.getItem(x.key)) || {}; } catch (e) { return {}; } };
     function set(on) {
       try { localStorage.setItem(x.key, JSON.stringify(Object.assign(pref(), { on }))); } catch (e) { /* storage blocked */ }

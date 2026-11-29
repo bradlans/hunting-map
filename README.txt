@@ -1,4 +1,4 @@
-MICHIGAN HUNTING MAP - version 3 (updated Nov 29, 2026)
+MICHIGAN HUNTING MAP - version 3 (updated Nov 29, 2026: radar, thermals, pin pictures, quick buttons)
 
 What it is
   A web map for hunting Michigan and West Virginia: satellite / hybrid / topo base maps,
@@ -23,6 +23,11 @@ Open it
 
 Using it
   Layers and Pins button (top) opens the panel:
+  Quick buttons - every on/off row in the Layers tab (and "Show pins, lines and areas"
+                 in the Pins tab) has a small pin button at its right end. Tap it to put
+                 that layer on the main screen as a button, down the right side under the
+                 map buttons; tap the button for one-tap on/off (orange = on, half orange
+                 = some on). Tap the pin again to take it off. Saved on each device.
   Layers tab   - base map, then a public land tree: All public land > State land (DNR)
                  (with HAP and Commercial Forest inside it) / Federal / Local & other.
                  Groups start folded; the arrow opens one. Contours, wind arrows, parcel
@@ -31,8 +36,10 @@ Using it
   weather        (now to 48 hours ahead; moving either slider moves both):
                  Wind (checkbox turns all three on/off):
                    Observed - station arrows, measured now (not on the slider)
-                   Cones at pins - a cone from each pin on screen pointing where its scent
-                     goes at the slider's time; longer with more wind, wide when light,
+                   Cones at pins - a cone from each stand or blind pin on screen pointing
+                     where your scent goes at the slider's time (only pin types with wind cones
+                     on: Stand / blind, Want to hunt and types named like a stand or blind to
+                     start; the cone button in the Pin types tab changes any type); longer with more wind, wide when light,
                      narrow when strong, a small circle when calm. Colored by speed. Tap
                      inside one for its wind. Forecast from Open-Meteo.
                    Flow - forecast streaks over the whole map (see Extras note below)
@@ -89,6 +96,25 @@ Using it
                  spot. Undo, Clear, Save (keep it as a line or area in a folder), Done.
 
 Extras (bottom of the Layers tab, tap "Extras" to open)
+  Thermals     - off by default; when off, nothing for it is downloaded or run. When on,
+                 predicted thermal air flow at the Time slider's hour (under Wind and
+                 weather), worked out from the terrain, where the sun is, and the forecast
+                 cloud cover and wind:
+                   Orange arrows - air rising uphill, on slopes the sun is heating (sunny
+                     days; strongest on slopes facing the sun). Scent drifts up the slope.
+                   Blue arrows - air sinking downhill: evening and night, and shaded slopes
+                     early and late in the day. Scent drifts down the slope.
+                   Blue wash - cold-air pooling: where sinking air collects in low spots
+                     and creek bottoms (clear, calm evenings and nights into early morning).
+                     Scent settles and hangs there.
+                 Clear skies and light wind make thermals strongest; thick cloud weakens
+                 them, and wind of about 15 mph or more overrides them, so the arrows fade.
+                 The panel line says what the model sees for that hour (sun angle, cloud,
+                 wind). Tap the map for that spot's flow, slope, facing and elevation.
+                 Zoom in (about a mile across or closer) to see it. A model, not a
+                 measurement: real air in the woods swirls, so use it for the general
+                 pattern. Terrain from the AWS Terrain Tiles (USGS 3DEP elevation), cloud and
+                 wind from Open-Meteo. Needs signal.
   Wind flow    - (now under Wind and weather > Wind > Flow) off by default; when off,
                  nothing for it is downloaded or run. When on:
                  forecast wind for the area on screen as streaks flowing downwind (dark on
@@ -138,7 +164,18 @@ Pins
                  from Google Earth. Tap a line, or an area's edge or label, for its popup
                  and Edit (name, folder, color, notes, delete). A tap inside an area still
                  shows who owns the land. They sync, share and back up like pins.
-  Pin types    - edit the list of pin types (name, color, 1-2 letter badge)
+  Pin types    - edit the list of pin types (name, color, and badge). Tap a type's round
+                 badge to pick a picture instead of letters (deer, buck, tracks, rub, tree
+                 stand, ladder, trail camera, blood, corn, acorns, truck and more), or
+                 "Letters" to go back. Pictures sync and share like the rest of the type.
+                 The cone button turns wind cones on or off for that type (Wind and
+                 weather > Cones at pins): on for stands and blinds, off for scrapes, rubs,
+                 cameras, parking and the like.
+                 A "Deer down" type (red, deer picture) is added on each device once; delete
+                 it if you don't want it.
+                 Picture credits: Game-icons.net (Lorc, Delapouite and others, CC BY 3.0)
+                 and Material Design Icons (Pictogrammers, Apache 2.0); the credit also
+                 shows under the picture grid.
 
 Sharing a folder
   Pins tab > a folder > Share, then pick one:
@@ -177,7 +214,9 @@ Friends (location sharing)
   how far off it could be. "Keep my screen on while sharing" stops the phone from
   sleeping so the spot keeps updating (uses more battery).
   Phones pause sharing when the screen is off or you switch apps, so a friend's dot
-  (purple, gray once it's 10+ minutes old) shows where they were last seen. Tap a dot
+  (purple, fading to gray from 5 to 10 minutes old) shows where they were last seen.
+  A dot pulses while it's fresh (under 2 minutes old) and accurate (GPS within about
+  22 yd), so you can tell a live, sharp spot at a glance. Tap a dot
   or a name in the list for distance and direction from you, Copy GPS and Directions.
   Never use it to decide whether a shot is safe.
   Stored in bradlans/shared-pins as locations/<name>.json (with the list of who it's

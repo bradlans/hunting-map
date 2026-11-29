@@ -19,6 +19,7 @@
     { id: 'sighting', name: 'Deer sighting', color: '#1e88e5', badge: 'DS' },
     { id: 'parking',  name: 'Parking',       color: '#1565c0', badge: 'P' },
     { id: 'want',     name: 'Want to hunt',  color: '#e2571c', badge: '★' },
+    { id: 'deerdown', name: 'Deer down',     color: '#b71c1c', badge: 'DD', icon: 'gi:deer' },
   ];
   const now = () => Date.now();
 
@@ -37,6 +38,11 @@
     d.sharedMeta = d.sharedMeta && typeof d.sharedMeta === 'object' ? d.sharedMeta : {}; // this device's copy of each one's deletes and members
     d.me = d.me && d.me.name ? d.me : null; // name shown on pins edited in shared folders
     d.last = d.last || {};
+    // New built-in type (Nov 2026): added once per device, unless it was deleted on purpose.
+    if (!d.last.deerDown) {
+      if (!d.types.some(t => t.id === 'deerdown') && !d.deleted['t:deerdown']) d.types.push(Object.assign({ updatedAt: 0 }, DEFAULT_TYPES.find(t => t.id === 'deerdown')));
+      d.last.deerDown = 1;
+    }
     return tidy(d);
   }
   // Unfiled always exists, and every pin points at a real type and folder.
@@ -94,6 +100,21 @@
 
   // ---- Merging (sync and import) ------------------------------------------------
   const validType = t => t && t.id && t.name && /^#[0-9a-f]{6}$/i.test(t.color || '');
+  // A pin type's picture (icons.js); no icon means it shows its letters.
+  const ICONS = new Map(((window.MHM_ICONS || {}).list || []).map(i => [i.k, i]));
+  const iconKey = v => (typeof v === 'string' && /^(gi|mdi):[a-z0-9-]{1,40}$/.test(v) ? v : '');
+  const iconOf = t => ICONS.get(t.icon) || null;
+  const iconSvg = (ic, color, size) => '<svg viewBox="0 0 ' + ic.w + ' ' + ic.w + '" width="' + size + '" height="' + size + '" style="color:' + color + '" aria-hidden="true">' + ic.b + '</svg>';
+  // Wind cones (wx.js) only make sense where you sit and hunt. A type's own switch wins;
+  // without one, stand-like types get cones and the rest (scrapes, cameras, parking...) don't.
+  const CONE_WORDS = /stand|blind|tree ?stand|ladder|saddle|box|sit|ambush|hunt here|want to hunt/i;
+  const coneOn = t => (typeof t.cone === 'boolean' ? t.cone : t.id === 'stand' || t.id === 'want' || CONE_WORDS.test(t.name || ''));
+  const coneOut = v => (typeof v === 'boolean' ? v : undefined);
+  const typeOut = t => ({ id: t.id, name: t.name, color: t.color, badge: t.badge || '', icon: iconKey(t.icon) || undefined, cone: coneOut(t.cone), updatedAt: t.updatedAt || 0 });
+  function badgeHtml(t) {
+    const ic = iconOf(t), fg = textColorFor(t.color);
+    return '<span class="badge-dot" style="background:' + esc(t.color) + ';color:' + fg + '">' + (ic ? iconSvg(ic, fg, 15) : esc((t.badge || '').toUpperCase())) + '</span>';
+  }
   const validFolder = f => f && f.id && f.name;
   const validPin = p => p && p.id && isFinite(p.lng) && isFinite(p.lat);
   const validJoin = j => j && /^[\w-]{1,40}$/.test(j.id || '');
@@ -134,7 +155,7 @@
   function payload() {
     return {
       app: 'michigan-hunting-map', version: 3,
-      types: data.types.map(t => ({ id: t.id, name: t.name, color: t.color, badge: t.badge || '', updatedAt: t.updatedAt || 0 })),
+      types: data.types.map(typeOut),
       folders: data.folders.filter(f => !isShared(f.id)).map(f => ({ id: f.id, name: f.name, updatedAt: f.updatedAt || 0 })),
       pins: data.pins.filter(p => !isShared(p.folder)).map(p => ({ id: p.id, lng: p.lng, lat: p.lat, type: p.type, folder: p.folder, name: p.name || '', note: p.note || '', created: p.created, updatedAt: p.updatedAt || 0 })),
       shapes: data.shapes.filter(s => !isShared(s.folder)).map(s => Object.assign(shapeOut(s), { by: undefined })),
@@ -161,11 +182,32 @@
     g.fillStyle = t.color; g.fill();
     g.lineWidth = 4; g.strokeStyle = '#ffffff'; g.stroke();
     g.lineWidth = 1.5; g.strokeStyle = 'rgba(0,0,0,.55)'; g.stroke();
-    g.fillStyle = textColorFor(t.color);
-    g.font = '700 ' + ((t.badge || '').length > 1 ? 20 : 24) + 'px Barlow, Arial, sans-serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText((t.badge || '').toUpperCase(), 28, 28);
+    const pic = picture(t);
+    if (pic) g.drawImage(pic, 10, 9, 36, 36);
+    else {
+      g.fillStyle = textColorFor(t.color);
+      g.font = '700 ' + ((t.badge || '').length > 1 ? 20 : 24) + 'px Barlow, Arial, sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText((t.badge || '').toUpperCase(), 28, 28);
+    }
     return g.getImageData(0, 0, w, h);
+  }
+  // Icon pictures are SVG, which a canvas can only draw once the browser has loaded it as an
+  // image. Until then the pin shows its letters; refreshIcon redraws when the picture is ready.
+  const pictures = new Map(); // icon + color -> Image (loaded) or 'loading'
+  function picture(t) {
+    const ic = iconOf(t);
+    if (!ic) return null;
+    const fg = textColorFor(t.color), k = ic.k + '|' + fg, got = pictures.get(k);
+    if (got instanceof Image) return got;
+    if (!got) {
+      pictures.set(k, 'loading');
+      const img = new Image();
+      img.onload = () => { pictures.set(k, img); data.types.filter(x => x.icon === ic.k).forEach(refreshIcon); };
+      img.onerror = () => pictures.delete(k);
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + ic.w + ' ' + ic.w + '" width="72" height="72" style="color:' + fg + '">' + ic.b + '</svg>');
+    }
+    return null;
   }
   let mapReady = false;
   function refreshIcon(t) {
@@ -368,7 +410,7 @@
     const when = p.created ? new Date(p.created).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '';
     el.innerHTML =
       '<h4>' + esc(p.name || t.name) + '</h4>' +
-      '<div class="tag"><span class="badge-dot" style="background:' + esc(t.color) + ';color:' + textColorFor(t.color) + '">' + esc((t.badge || '').toUpperCase()) + '</span>' + esc(t.name) + '</div>' +
+      '<div class="tag">' + badgeHtml(t) + esc(t.name) + '</div>' +
       '<dl><dt>Folder</dt><dd>' + esc(f.name) + (isShared(f.id) ? ' <span class="chip-shared">Shared</span>' : '') + '</dd>' +
       (when ? '<dt>Added</dt><dd>' + esc(when) + '</dd>' : '') +
       (isShared(f.id) && p.by ? '<dt>Edited</dt><dd>' + esc(p.by) + ', ' + esc(ago(p.updatedAt)) + '</dd>' : '') +
@@ -651,7 +693,7 @@
         (open ? (pins.length || shapes.length
           ? '<ul class="pin-list">' + pins.map(p => {
               const t = typeById(p.type);
-              return '<li data-pin="' + esc(p.id) + '"><span class="badge-dot" style="background:' + esc(t.color) + ';color:' + textColorFor(t.color) + '">' + esc((t.badge || '').toUpperCase()) + '</span>' +
+              return '<li data-pin="' + esc(p.id) + '">' + badgeHtml(t) +
                 '<span class="t">' + esc(p.name || t.name) + '<small>' + esc(t.name) + (p.note ? ' · ' + esc(p.note.slice(0, 40)) : '') + '</small></span></li>';
             }).join('') + shapes.map(s =>
               '<li data-shape="' + esc(s.id) + '"><span class="shape-ico ' + s.kind + '" style="--c:' + esc(shapeColor(s)) + '" aria-hidden="true"></span>' +
@@ -734,12 +776,15 @@
       const lock = uses > 0 || data.types.length === 1;
       return '<div class="type-row" data-type="' + esc(t.id) + '">' +
         '<input type="color" data-k="color" value="' + esc(t.color) + '" aria-label="Color for ' + esc(t.name) + '">' +
-        '<input type="text" class="badge" data-k="badge" maxlength="2" value="' + esc(t.badge || '') + '" aria-label="Badge for ' + esc(t.name) + '">' +
+        '<button type="button" class="icon-pick" data-ipick title="Pick a picture, or letters" aria-label="Picture for ' + esc(t.name) + '">' + badgeHtml(t) + '</button>' +
+        '<input type="text" class="badge" data-k="badge" maxlength="2" value="' + esc(t.badge || '') + '" aria-label="Badge for ' + esc(t.name) + '"' + (iconOf(t) ? ' hidden' : '') + '>' +
         '<input type="text" data-k="name" maxlength="30" value="' + esc(t.name) + '" aria-label="Name">' +
+        '<button type="button" class="cone-tog" data-cone aria-pressed="' + coneOn(t) + '" title="' + (coneOn(t) ? 'Wind cones on for ' : 'No wind cones for ') + esc(t.name) + ' (tap to change)" aria-label="Wind cones for ' + esc(t.name) + '">' + CONE_SVG + '</button>' +
         '<span class="uses" title="Pins using this type">' + uses + '</span>' +
         '<button class="btn ghost" data-tdel' + (lock ? ' disabled title="' + (uses ? 'In use by ' + uses + ' pin(s)' : 'Keep at least one type') + '"' : '') + ' aria-label="Delete ' + esc(t.name) + '">Delete</button>' +
         '</div>';
     }).join('');
+    drawPicker();
   }
   $('typeList').addEventListener('change', e => {
     const row = e.target.closest('[data-type]'), k = e.target.dataset.k;
@@ -750,7 +795,41 @@
     t[k] = k === 'badge' ? v.toUpperCase().slice(0, 2) : v;
     stamp(t); refreshIcon(t); changed();
   });
+  const CONE_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="5" cy="12" r="2.6" fill="currentColor"/><path d="M7 12 21 5.5v13z" fill="currentColor" opacity=".55"/></svg>';
+  // Picture picker: a grid of icons under the type's row, plus "Letters". One open at a time.
+  let pickerFor = null;
+  function drawPicker() {
+    const old = $('typeList').querySelector('.icon-grid');
+    if (old) old.remove();
+    const row = pickerFor && $('typeList').querySelector('[data-type="' + CSS.escape(pickerFor) + '"]');
+    if (!row) { pickerFor = null; return; }
+    const t = typeById(pickerFor), fg = textColorFor(t.color);
+    const grid = document.createElement('div');
+    grid.className = 'icon-grid';
+    grid.innerHTML = '<button type="button" data-icon="" class="' + (iconOf(t) ? '' : 'on') + '" title="Letters" aria-label="Letters" style="background:' + esc(t.color) + ';color:' + fg + '"><b>' + esc((t.badge || 'Aa').toUpperCase()) + '</b></button>' +
+      [...ICONS.values()].map(ic => '<button type="button" data-icon="' + ic.k + '" class="' + (t.icon === ic.k ? 'on' : '') + '" title="' + esc(ic.n) + '" aria-label="' + esc(ic.n) + '" style="background:' + esc(t.color) + '">' + iconSvg(ic, fg, 22) + '</button>').join('') +
+      '<p class="small">' + ((window.MHM_ICONS || {}).credit || '') + '</p>';
+    row.after(grid);
+  }
   $('typeList').addEventListener('click', e => {
+    const cone = e.target.closest('[data-cone]');
+    if (cone) {
+      const t = typeById(cone.closest('[data-type]').dataset.type);
+      t.cone = !coneOn(t);
+      stamp(t); changed();
+      toast(t.name + ': ' + (t.cone ? 'wind cones on' : 'no wind cones'));
+      return;
+    }
+    const pick = e.target.closest('[data-ipick]');
+    if (pick) { const id = pick.closest('[data-type]').dataset.type; pickerFor = pickerFor === id ? null : id; drawPicker(); return; }
+    const choice = e.target.closest('[data-icon]');
+    if (choice && pickerFor) {
+      const t = typeById(pickerFor);
+      t.icon = choice.dataset.icon || undefined;
+      stamp(t); refreshIcon(t); changed();
+      toast(t.name + ': ' + (t.icon ? ICONS.get(t.icon).n.toLowerCase() + ' picture' : 'letters'));
+      return;
+    }
     if (!e.target.matches('[data-tdel]') || e.target.disabled) return;
     const id = e.target.closest('[data-type]').dataset.type;
     tomb('t', id);
@@ -806,7 +885,7 @@
     return {
       app: SHARE_APP, v: 1, at: now(),
       folder: { id: f.id, name: f.name, updatedAt: f.updatedAt || 0 },
-      types: data.types.filter(t => used.has(t.id)).map(t => ({ id: t.id, name: t.name, color: t.color, badge: t.badge || '', updatedAt: t.updatedAt || 0 })),
+      types: data.types.filter(t => used.has(t.id)).map(typeOut),
       pins: pins.map(p => ({ id: p.id, lng: p.lng, lat: p.lat, type: p.type, name: p.name || '', note: p.note || '', created: p.created, updatedAt: p.updatedAt || 0 })),
       shapes: data.shapes.filter(s => s.folder === f.id).map(s => Object.assign(shapeOut(s), { folder: undefined, by: undefined })),
     };
@@ -817,7 +896,7 @@
     const str = (v, n) => String(v == null ? '' : v).slice(0, n);
     const folder = { id: str(s.folder.id, 40), name: str(s.folder.name, 40) || 'Shared pins', updatedAt: +s.folder.updatedAt || 0 };
     if (!folder.id || folder.id === UNFILED) return null;
-    const types = (Array.isArray(s.types) ? s.types : []).filter(validType).map(t => ({ id: str(t.id, 40), name: str(t.name, 30), color: t.color, badge: str(t.badge, 2), updatedAt: +t.updatedAt || 0 }));
+    const types = (Array.isArray(s.types) ? s.types : []).filter(validType).map(t => ({ id: str(t.id, 40), name: str(t.name, 30), color: t.color, badge: str(t.badge, 2), icon: iconKey(t.icon) || undefined, cone: coneOut(t.cone), updatedAt: +t.updatedAt || 0 }));
     const pins = s.pins.slice(0, 5000).filter(validPin).map(p => ({
       id: str(p.id, 40), lng: +p.lng, lat: +p.lat, type: str(p.type, 40), folder: folder.id, name: str(p.name, 60), note: str(p.note, 1000),
       created: p.created ? str(p.created, 30) : undefined, updatedAt: +p.updatedAt || 0,
@@ -1423,7 +1502,7 @@
     return {
       app: SHARED_APP, v: 1,
       folder: { id, name: f.name, updatedAt: f.updatedAt || 0 },
-      types: data.types.filter(t => used.has(t.id)).map(t => ({ id: t.id, name: t.name, color: t.color, badge: t.badge || '' })),
+      types: data.types.filter(t => used.has(t.id)).map(t => Object.assign(typeOut(t), { updatedAt: undefined })),
       pins: pins.map(p => ({ id: p.id, lng: p.lng, lat: p.lat, type: p.type, name: p.name || '', note: p.note || '', created: p.created, by: p.by || '', updatedAt: p.updatedAt || 0 })),
       shapes: data.shapes.filter(s => s.folder === id).map(s => Object.assign(shapeOut(s), { folder: undefined, by: s.by || '' })),
       deleted: meta.deleted, members: meta.members,
@@ -1436,7 +1515,7 @@
     // Pin types someone else uses are added; your own types are never changed.
     (Array.isArray(s.types) ? s.types : []).filter(validType).forEach(t => {
       if (data.types.some(x => x.id === t.id)) return;
-      const nt = { id: str(t.id, 40), name: str(t.name, 30), color: t.color, badge: str(t.badge, 2), updatedAt: 0 };
+      const nt = { id: str(t.id, 40), name: str(t.name, 30), color: t.color, badge: str(t.badge, 2), icon: iconKey(t.icon) || undefined, cone: coneOut(t.cone), updatedAt: 0 };
       data.types.push(nt); refreshIcon(nt);
     });
     const view = { types: data.types, folders: [local], pins: data.pins.filter(p => p.folder === id), shapes: data.shapes.filter(x => x.folder === id), deleted: meta.deleted };
@@ -1605,7 +1684,7 @@
   }
 
   // For tests and the console.
-  window.MHM.pins = { data, mergeInto, payload, sync, syncShared, openEditor, parseCoords, showPinPopup, sharePayload, packShare, unpackShare, readShare, saveMeasured, showShapePopup };
+  window.MHM.pins = { data, coneFor: p => coneOn(typeById(p.type)), mergeInto, payload, sync, syncShared, openEditor, parseCoords, showPinPopup, sharePayload, packShare, unpackShare, readShare, saveMeasured, showShapePopup };
   // GitHub access for other features that use the shared repo (friends.js).
   window.MHM.github = { ready: syncReady, sharedRepo, gh, pullFile, pushFile, myName, askName, copyText };
 })();

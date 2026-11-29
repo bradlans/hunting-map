@@ -82,7 +82,9 @@
     const shown = new Set(P.folders.filter(f => f.visible !== false).map(f => f.id));
     const b = map.getBounds(), padX = (b.getEast() - b.getWest()) * 0.25, padY = (b.getNorth() - b.getSouth()) * 0.25;
     const c = map.getCenter();
-    return P.pins.filter(p => shown.has(p.folder) && p.lng > b.getWest() - padX && p.lng < b.getEast() + padX && p.lat > b.getSouth() - padY && p.lat < b.getNorth() + padY)
+    // Only pins whose type has wind cones on (Pin types tab): stands, blinds, places to sit.
+    const wants = window.MHM.pins.coneFor || (() => true);
+    return P.pins.filter(p => shown.has(p.folder) && wants(p) && p.lng > b.getWest() - padX && p.lng < b.getEast() + padX && p.lat > b.getSouth() - padY && p.lat < b.getNorth() + padY)
       .sort((a, z) => Math.hypot(a.lng - c.lng, a.lat - c.lat) - Math.hypot(z.lng - c.lng, z.lat - c.lat)).slice(0, 80);
   }
   async function fetchPoints(keys) {
@@ -131,7 +133,7 @@
     const pins = visiblePins();
     const need = [...new Set(pins.map(p => ptKey(p.lng, p.lat)))].filter(k => { const w = pointWx.get(k); return !w || Date.now() - w.at > 60 * 60e3 || fc.index(w.times) == null; });
     const P = window.MHM.pins && window.MHM.pins.data;
-    $('coneStatus').textContent = !P || !P.pins.length ? 'Add pins to see their wind cones.' : !pins.length ? 'No pins on screen.' : '';
+    $('coneStatus').textContent = !P || !P.pins.length ? 'Add pins to see their wind cones.' : !pins.length ? 'No stand or blind pins on screen. Pick which pin types get cones in the Pin types tab.' : '';
     if (need.length) {
       coneBusy = true; $('coneStatus').textContent = 'Loading wind for ' + need.length + ' spot' + (need.length === 1 ? '' : 's') + '...';
       try { await fetchPoints(need); $('coneStatus').textContent = ''; }

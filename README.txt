@@ -40,16 +40,23 @@ Using it
                    top right are the forecast for the middle of the map at the slider's
                    time ("+6h" when not now). Tap it for sky, feels-like, rain/snow
                    chance, wind, clouds and humidity. Updates as you move the map.
-  Radar        - (Layers tab, Wind and weather > Radar) NWS weather radar for rain and snow,
-                 a new frame every 5 minutes; the time of the latest shows next to the
-                 name. Play loops the last hour so you can see which way it is moving and
-                 how fast; the slider steps through it by hand. Fill sets how see-through it
-                 is. Colors: light blue light, green rain, yellow moderate, red heavy,
-                 pink hail. Snow shows lighter than it really is. Measured (past) radar,
-                 not a forecast, and separate from the forecast Time slider. US only, so it
-                 covers Michigan and West Virginia. Off by default; when off nothing is
-                 downloaded. From the Iowa Environmental Mesonet (Iowa State University),
-                 free, no key. Needs signal.
+  Radar        - (Layers tab, Wind and weather > Radar) weather radar for rain and snow, the
+                 last hour and the next 6 hours on one slider. Left of Now is NWS radar,
+                 measured, a frame every 5 minutes (the latest time shows next to the
+                 name). Right of Now, in orange, is the Forecast: predicted radar from
+                 NOAA's HRRR model every 15 minutes for 2 hours, then every 30 minutes to
+                 6 hours; the panel names the model run it came from. Play runs the past
+                 hour into the forecast so you can see what is coming and about when; the
+                 slider steps through by hand. Untick Forecast for radar only. The forecast
+                 is a model's guess: good for whether rain or snow is coming and roughly
+                 when, not the exact minute or spot. Its very weak returns (cloud, under
+                 about 10 dBZ) are left off so it doesn't tint the whole map. Fill sets how
+                 see-through it is. Colors: light blue light, green rain, yellow moderate,
+                 red heavy, pink hail. Snow shows lighter than it really is. Separate from
+                 the hourly forecast Time slider. US only, so it covers Michigan and West
+                 Virginia. Off by default; when off nothing is downloaded. Both from the
+                 Iowa Environmental Mesonet (Iowa State University), free, no key. Needs
+                 signal.
   Hunting only - shows just state forest, state game areas / WMAs, state parks,
                  national forest, BLM land, Corps of Engineers lakes and joint
                  state / federal land (mostly WMAs)

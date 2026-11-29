@@ -141,8 +141,22 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
 .fc-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 2px 0 6px; }
 .fc-row input { flex: 1; min-width: 0; accent-color: var(--blaze); }
 .fc-row .fc-when { min-width: 92px; text-align: right; color: var(--fg); font-weight: 600; font-size: 12.5px; }
-.fc-row .radar-play { flex: none; min-width: 58px; justify-content: center; padding: 4px 8px; font-size: 12.5px; }
-.fc-row .radar-play[aria-pressed="true"] { background: var(--blaze); color: var(--blaze-ink); border-color: var(--blaze); }
+/* Radar */
+.radar-top { display: flex; align-items: center; gap: 8px; padding: 2px 0 4px; font-size: 12.5px; }
+.radar-play { flex: none; min-width: 58px; justify-content: center; padding: 4px 8px; font-size: 12.5px; }
+.radar-play[aria-pressed="true"] { background: var(--blaze); color: var(--blaze-ink); border-color: var(--blaze); }
+.radar-kind { flex: 1; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.radar-when { flex: none; color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.radar-kind.is-fc, .radar-when.is-fc { color: var(--blaze); }
+.radar-slider { display: block; width: 100%; margin: 0; accent-color: var(--blaze); }
+.radar-scale { position: relative; height: 22px; font-size: 11px; color: var(--muted); margin: 0 0 4px; --now: 100%; }
+.radar-scale span { position: absolute; top: 6px; }
+.radar-scale span:first-child { left: 0; }
+.radar-scale span:last-child { right: 0; color: var(--blaze); }
+.radar-scale b { position: absolute; top: 6px; left: var(--now); transform: translateX(-50%); font-weight: 600; color: var(--fg); }
+.radar-scale::before { content: ""; position: absolute; top: 0; height: 4px; border-radius: 2px; left: 0; width: var(--now); background: var(--line); }
+.radar-scale.has-fc::after { content: ""; position: absolute; top: 0; height: 4px; border-radius: 2px; left: var(--now); right: 0; background: var(--blaze); opacity: .55; }
+.radar-scale:not(.has-fc) b { left: auto; right: 0; transform: none; }
 #wxSec .radar-legend { padding: 0 0 4px; }
 /* Weather chip: first in the top-right control column, narrow so it clears the top bar */
 .wx-holder { clear: both; }
@@ -483,12 +497,15 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
           <p class="small">The icon at the top right shows the forecast for the middle of the map at this time; tap it for details. Same time as the wind slider.</p>
         </div>
       </div>
-      <!-- Radar (radar.js): measured, the past hour. Its own slider, not the forecast time. -->
+      <!-- Radar (radar.js): the past hour measured, then the HRRR forecast. Its own slider, not the forecast Time. -->
       <div class="tnode top">
         <div class="trow"><button type="button" class="twisty" aria-expanded="false" aria-controls="kids-radar" aria-label="Show or hide Radar"></button>
           <label class="row"><input type="checkbox" id="chkRadar"><span class="lbl">Radar <small class="cnt" id="radarStamp"></small></span></label></div>
         <div class="kids leaves" id="kids-radar" hidden>
-          <div class="fc-row"><button type="button" class="btn radar-play" id="radarPlay" aria-pressed="false">Play</button><input type="range" id="radarFrame" min="0" max="12" value="12" aria-label="Radar time, the last hour"><span class="fc-when" id="radarWhen">Latest</span></div>
+          <div class="radar-top"><button type="button" class="btn radar-play" id="radarPlay" aria-pressed="false">Play</button><span class="radar-kind" id="radarKind"></span><span class="radar-when" id="radarWhen">Latest</span></div>
+          <input type="range" class="radar-slider" id="radarFrame" min="0" max="12" value="12" aria-label="Radar time: the last hour, then the forecast">
+          <div class="radar-scale" id="radarScale" hidden></div>
+          <label class="row"><input type="checkbox" id="chkRadarFc" checked><span class="lbl">Forecast<span class="note">Predicted radar for the next 6 hours (NOAA HRRR model)</span></span></label>
           <div class="fc-row"><span>Fill</span><input type="range" id="radarOpacity" min="20" max="100" value="70" aria-label="Radar opacity"><span class="fc-when" id="radarOpacityVal">70%</span></div>
           <div class="crop-legend radar-legend" aria-hidden="true" style="padding-top:0">
             <span><i style="background:#04e9e7"></i>Light</span>
@@ -498,7 +515,7 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
             <span><i style="background:#f800fd"></i>Hail</span>
           </div>
           <p class="small" id="radarStatus"></p>
-          <p class="small">NWS weather radar, a new frame every 5 minutes. Play loops the last hour so you can see which way rain or snow is moving. Snow shows lighter than it is. Measured, not a forecast.</p>
+          <p class="small">Left of Now: NWS weather radar, measured, a frame every 5 minutes. Right of Now (orange): the forecast, every 15 minutes, then 30. Play runs the last hour into the forecast. The forecast is a weather model's guess: good for whether rain or snow is coming and about when, not the exact minute or spot. Snow shows lighter than it is.</p>
         </div>
       </div>
     </section>
@@ -619,16 +636,16 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="app.js?v=20261129a"></script>
-<script src="pins.js?v=20261129a"></script>
-<script src="hap.js?v=20261129a"></script>
-<script src="cf.js?v=20261129a"></script>
-<script src="parcels.js?v=20261129a"></script>
-<script src="compass.js?v=20261129a"></script>
-<script src="measure.js?v=20261129a"></script>
-<script src="friends.js?v=20261129a"></script>
-<script src="route.js?v=20261129a"></script>
-<script src="wx.js?v=20261129a"></script>
-<script src="radar.js?v=20261129a"></script>
+<script src="app.js?v=20261129b"></script>
+<script src="pins.js?v=20261129b"></script>
+<script src="hap.js?v=20261129b"></script>
+<script src="cf.js?v=20261129b"></script>
+<script src="parcels.js?v=20261129b"></script>
+<script src="compass.js?v=20261129b"></script>
+<script src="measure.js?v=20261129b"></script>
+<script src="friends.js?v=20261129b"></script>
+<script src="route.js?v=20261129b"></script>
+<script src="wx.js?v=20261129b"></script>
+<script src="radar.js?v=20261129b"></script>
 </body>
 </html>

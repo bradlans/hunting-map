@@ -11,7 +11,11 @@
 
 (function () {
   'use strict';
-  const { map, $ } = window.MHM;
+  const { map } = window.MHM;
+  // GitHub Pages ignores the ?v= tag, so for a few minutes after an update a phone can run this
+  // file with an older index.html that lacks some controls. A missing control gets a stand-in
+  // (not on the page) so the radar still works instead of the whole file stopping.
+  const $ = id => document.getElementById(id) || document.createElement(/^chk|^radarFrame$|^radarOpacity$/.test(id) ? 'input' : 'span');
   const KEY = 'mhm.radar.v1';
   const IEM = 'https://mesonet.agron.iastate.edu/';
   const TILES = IEM + 'cache/tile.py/1.0.0/';
@@ -96,23 +100,33 @@
     h = (h * 60 + 360) % 360;
     return h >= 200 && h <= 260 && v < 0.8; // dull blues
   }
-  function makeCanvas(w, h) {
-    if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
-    const c = document.createElement('canvas'); c.width = w; c.height = h; return c;
-  }
-  const toPng = c => (c.convertToBlob ? c.convertToBlob({ type: 'image/png' }) : new Promise(ok => c.toBlob(ok, 'image/png')));
-  maplibregl.addProtocol(PROTO, async (params, abort) => {
-    const res = await fetch(params.url.replace(PROTO + '://', 'https://'), { signal: abort && abort.signal });
-    if (!res.ok) throw new Error('Radar forecast tile ' + res.status);
-    const bmp = await createImageBitmap(await res.blob());
-    const c = makeCanvas(bmp.width, bmp.height), ctx = c.getContext('2d');
+  // A plain page canvas: OffscreenCanvas's 2D drawing is missing on some phones (older iPhones).
+  function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  const toPng = c => new Promise((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('no png'))), 'image/png'));
+  let cleanOk = true; // set false after the first failure: the rest of the tiles skip the cleanup
+  async function clean(blob) {
+    const bmp = await createImageBitmap(blob);
+    const c = makeCanvas(bmp.width, bmp.height), ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('no 2d canvas');
     ctx.drawImage(bmp, 0, 0);
     if (bmp.close) bmp.close();
     const img = ctx.getImageData(0, 0, c.width, c.height), d = img.data;
     for (let i = 0; i < d.length; i += 4) if (d[i + 3] && weak(d[i], d[i + 1], d[i + 2])) d[i + 3] = 0;
     ctx.putImageData(img, 0, 0);
-    return { data: await (await toPng(c)).arrayBuffer() };
-  });
+    return (await toPng(c)).arrayBuffer();
+  }
+  try {
+    maplibregl.addProtocol(PROTO, async (params, abort) => {
+      const res = await fetch(params.url.replace(PROTO + '://', 'https://'), { signal: abort && abort.signal });
+      if (!res.ok) throw new Error('Radar forecast tile ' + res.status);
+      const blob = await res.blob();
+      if (cleanOk && window.createImageBitmap) {
+        try { return { data: await clean(blob) }; }
+        catch (err) { cleanOk = false; console.warn('Radar forecast cleanup off:', err.message); }
+      }
+      return { data: await blob.arrayBuffer() }; // the tile as Iowa State draws it
+    });
+  } catch (err) { console.warn('Radar forecast protocol:', err.message); }
 
   // ---- Map layers ------------------------------------------------------------------------------------
   // Over the base map, contours and public land; under the wind arrows, cones, pins and lines.

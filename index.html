@@ -287,6 +287,25 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
 .type-row input.badge { width: 40px; text-align: center; text-transform: uppercase; flex: none; border: 1px solid var(--line); background: var(--bg); }
 .type-row .uses { font-size: 12px; color: var(--muted); min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
 .badge-dot svg { display: block; }
+/* Time bar (timebar.js): one time for radar, wind, weather and thermals, always on the map */
+.timebar { position: absolute; z-index: 4; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  width: min(620px, calc(100% - 20px)); box-sizing: border-box; display: flex; align-items: center; gap: 8px;
+  background: var(--bg); color: var(--fg); border-radius: 12px; box-shadow: var(--shadow); padding: 6px 10px 6px 6px; }
+.tb-play { flex: none; min-width: 58px; border: 0; border-radius: 8px; background: var(--chip); color: var(--fg); font: 600 13px/1 var(--f-body); padding: 9px 8px; cursor: pointer; }
+.tb-play[aria-pressed="true"] { background: var(--blaze); color: var(--blaze-ink); }
+.tb-mid { flex: 1; min-width: 0; position: relative; padding-bottom: 6px; }
+.tb-mid input { display: block; width: 100%; margin: 0; accent-color: var(--blaze); }
+.tb-ticks { position: absolute; left: 8px; right: 8px; bottom: 0; height: 6px; pointer-events: none; }
+.tb-ticks i { position: absolute; bottom: 0; width: 2px; height: 6px; margin-left: -1px; border-radius: 1px; background: var(--muted); }
+.tb-ticks i.now { background: var(--fg); height: 7px; }
+.tb-ticks i.radar-end { background: var(--blaze); }
+.tb-ticks i.day { opacity: .5; }
+.tb-when { flex: none; min-width: 74px; max-width: 42%; text-align: right; font: 600 12.5px/1.15 var(--f-body); font-variant-numeric: tabular-nums; }
+.tb-when.is-fc { color: var(--blaze); }
+/* Everything else at the bottom sits above the time bar. */
+body.has-timebar .toast { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
+body.has-timebar .placebar { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
+body.has-timebar .maplibregl-ctrl-bottom-right, body.has-timebar .maplibregl-ctrl-bottom-left { bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
 /* Quick buttons (quick.js): a pin on each layer row, and the pinned layers on the main screen */
 .qpin { flex: none; margin-left: auto; width: 30px; height: 30px; display: grid; place-items: center; background: none; border: 0; border-radius: 6px; color: var(--muted); opacity: .45; cursor: pointer; padding: 0; }
 .qpin:hover, .qpin:focus-visible { opacity: 1; background: var(--chip); }
@@ -662,18 +681,19 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="app.js?v=20261129e"></script>
-<script src="icons.js?v=20261129e"></script>
-<script src="pins.js?v=20261129e"></script>
-<script src="hap.js?v=20261129e"></script>
-<script src="cf.js?v=20261129e"></script>
-<script src="parcels.js?v=20261129e"></script>
-<script src="compass.js?v=20261129e"></script>
-<script src="measure.js?v=20261129e"></script>
-<script src="friends.js?v=20261129e"></script>
-<script src="route.js?v=20261129e"></script>
-<script src="wx.js?v=20261129e"></script>
-<script src="radar.js?v=20261129e"></script>
-<script src="quick.js?v=20261129e"></script>
+<script src="app.js?v=20261129h"></script>
+<script src="icons.js?v=20261129h"></script>
+<script src="pins.js?v=20261129h"></script>
+<script src="hap.js?v=20261129h"></script>
+<script src="cf.js?v=20261129h"></script>
+<script src="parcels.js?v=20261129h"></script>
+<script src="compass.js?v=20261129h"></script>
+<script src="measure.js?v=20261129h"></script>
+<script src="friends.js?v=20261129h"></script>
+<script src="route.js?v=20261129h"></script>
+<script src="wx.js?v=20261129h"></script>
+<script src="radar.js?v=20261129h"></script>
+<script src="quick.js?v=20261129h"></script>
+<script src="timebar.js?v=20261129h"></script>
 </body>
 </html>

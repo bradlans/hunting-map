@@ -136,11 +136,13 @@
     const id = sid(f.key);
     if (!map.getSource(id)) {
       map.addSource(id, {
-        type: 'raster', tileSize: 256, maxzoom: f.fc ? 9 : 10, tiles: [f.tiles],
+        // Ask for tiles only as fine as the data (radar mosaic ~0.5 km cells ~ zoom 8; the HRRR
+        // model 3 km ~ zoom 6) and let the map blend between cells, instead of magnifying blocks.
+        type: 'raster', tileSize: 256, maxzoom: f.fc ? 6 : 8, tiles: [f.tiles],
         attribution: (f.fc ? 'Radar forecast: NOAA HRRR' : 'Radar: NWS NEXRAD') + ' via <a href="https://mesonet.agron.iastate.edu/" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>',
       });
     }
-    if (!map.getLayer(id)) map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': 0, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, before());
+    if (!map.getLayer(id)) map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': 0, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, before());
     added.add(f.key);
   }
   function removeKey(key) {
@@ -149,9 +151,46 @@
     if (map.getSource(id)) map.removeSource(id);
     added.delete(key);
   }
-  const removeAll = () => [...added].forEach(removeKey);
-  // Play needs every frame on the map so the tiles are already there when it gets to them.
+  const removeAll = () => { [...added].forEach(removeKey); displayed = null; };
+  // Every frame goes on the map (see-through) as soon as the radar is on, so its tiles download
+  // in the background and the slider and Play never have to wait on, or flash, a half-loaded frame.
   const loadAll = () => frames.forEach(addFrame);
+  // A frame is ready when the map has every tile it needs for the area on screen.
+  const ready = f => added.has(f.key) && !!map.getSource(sid(f.key)) && map.isSourceLoaded(sid(f.key));
+  const readyCount = () => frames.filter(ready).length;
+  let displayed = null;  // key of the frame actually drawn (it can lag the slider while loading)
+  let blank = false;     // the main time bar is past the end of the radar forecast: draw nothing
+  const changeFns = [];  // the main time bar (timebar.js) follows the radar
+  const emit = () => changeFns.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
+  let paintQueued = 0;
+  // Draw the slider's frame if it's ready; otherwise keep the last good one on screen.
+  function paint(force) {
+    paintQueued = 0;
+    if (!pref.on || !frames.length) return;
+    if (blank) {
+      if (displayed) { added.forEach(k => map.setPaintProperty(sid(k), 'raster-opacity', 0)); displayed = null; }
+      labels(); progress(); emit(); return;
+    }
+    const f = frames[frame];
+    // The slider's frame if it's ready; else the one already up; else (nothing up yet) the
+    // slider's frame as its tiles arrive, rather than a blank map.
+    const target = f && ready(f) ? f.key : displayed && added.has(displayed) ? displayed : f && added.has(f.key) ? f.key : null;
+    if (target && (force || target !== displayed)) {
+      added.forEach(k => map.setPaintProperty(sid(k), 'raster-opacity', k === target ? pref.opacity / 100 : 0));
+      displayed = target;
+    }
+    labels();
+    progress();
+    emit();
+  }
+  const queuePaint = () => { if (!paintQueued) paintQueued = requestAnimationFrame(() => paint()); };
+  map.on('sourcedata', e => { if (e.sourceId && e.sourceId.indexOf('radar-') === 0) queuePaint(); });
+  map.on('moveend', queuePaint);
+  let lastNote = '';
+  function progress() {
+    const n = readyCount(), all = frames.length;
+    status(n < all ? 'Loading radar: ' + n + ' of ' + all + ' frames ready' + (playWaiting ? ' (Play starts when they are)' : '') + '...' : lastNote);
+  }
 
   // ---- Showing a frame -------------------------------------------------------------------------------
   // The shown frame gets the chosen fill; every other loaded frame goes see-through (they stay
@@ -159,16 +198,25 @@
   function show(i) {
     if (!frames.length) return;
     frame = Math.max(0, Math.min(frames.length - 1, i));
+    blank = false;
+    addFrame(frames[frame]);
+    paint();
+  }
+  function labels() {
     const f = frames[frame];
-    addFrame(f);
-    added.forEach(k => map.setPaintProperty(sid(k), 'raster-opacity', k === f.key ? pref.opacity / 100 : 0));
+    if (!f) return;
+    if (blank) {
+      $('radarWhen').textContent = 'Off the end'; $('radarWhen').classList.remove('is-fc');
+      $('radarKind').textContent = 'Past the radar forecast'; $('radarKind').classList.remove('is-fc');
+      return;
+    }
     const s = $('radarFrame');
     s.max = String(frames.length - 1);
     s.value = String(frame);
     const when = $('radarWhen'), d = f.t - frames[nowIdx].t;
     when.textContent = clock(f.t) + (frame === nowIdx ? '' : ' (' + (d < 0 ? '-' : '+') + span(d) + ')');
     when.classList.toggle('is-fc', f.fc);
-    $('radarKind').textContent = f.fc ? 'Forecast (HRRR model)' : frame === nowIdx ? 'Latest radar' : 'Radar, measured';
+    $('radarKind').textContent = (ready(f) ? '' : 'Loading... ') + (f.fc ? 'Forecast (HRRR model)' : frame === nowIdx ? 'Latest radar' : 'Radar, measured');
     $('radarKind').classList.toggle('is-fc', f.fc);
     $('radarStamp').textContent = pref.on ? clock(frames[nowIdx].t) : '';
     drawScale();
@@ -196,17 +244,18 @@
       if (!pref.on) return;
       const next = buildFrames(latest, runT);
       const same = frames.length === next.length && frames.every((f, i) => f.key === next[i].key);
-      if (same) { status(note(latest, runT)); return; }
+      if (same) { lastNote = note(latest, runT); progress(); return; }
       const shown = frames[frame] && frames[frame].key;
       const wasNow = !frames.length || frame === nowIdx;
       const keep = new Set(next.map(f => f.key));
       [...added].forEach(k => { if (!keep.has(k)) removeKey(k); });
       frames = next; run = runT;
       nowIdx = PAST - 1;
-      if (playTimer) loadAll();
+      if (displayed && !keep.has(displayed)) displayed = null;
+      lastNote = note(latest, runT);
       const at = next.findIndex(f => f.key === shown);
       show(wasNow || at < 0 ? nowIdx : at);
-      status(note(latest, runT));
+      loadAll();
     } finally { busy = false; if (again) { again = false; refresh(); } }
   }
   function note(latest, runT) {
@@ -225,18 +274,31 @@
     b.setAttribute('aria-pressed', String(on));
     b.title = on ? 'Stop the loop' : pref.forecast ? 'Loop the last hour and the forecast' : 'Loop the last hour';
   }
+  // Each step goes to the next frame that's ready; one still loading (say, after moving the map)
+  // is skipped this time round, so the loop keeps an even pace instead of stuttering.
+  let playWaiting = false, playStarted = 0;
   function tick() {
-    show(frame >= frames.length - 1 ? 0 : frame + 1);
-    const hold = frame === frames.length - 1 ? HOLD_END : frame === nowIdx ? HOLD_NOW : PLAY_MS;
+    const n = frames.length;
+    if (!n) { playTimer = setTimeout(tick, 300); return; }
+    // At the start, give the frames a few seconds to all arrive before moving.
+    if (playWaiting) {
+      if (readyCount() < n && Date.now() - playStarted < 12e3) { progress(); playTimer = setTimeout(tick, 250); return; }
+      playWaiting = false; progress();
+    }
+    let next = frame;
+    for (let k = 1; k <= n; k++) { const j = (frame + k) % n; if (ready(frames[j])) { next = j; break; } }
+    show(next);
+    const hold = frame === n - 1 ? HOLD_END : frame === nowIdx ? HOLD_NOW : PLAY_MS;
     playTimer = setTimeout(tick, hold);
   }
   function play() {
     if (playTimer || !frames.length) return;
     loadAll();
-    playTimer = setTimeout(tick, PLAY_MS);
-    setPlayBtn();
+    playWaiting = readyCount() < frames.length; playStarted = Date.now();
+    playTimer = setTimeout(tick, playWaiting ? 250 : PLAY_MS);
+    setPlayBtn(); progress(); emit();
   }
-  function stop() { clearTimeout(playTimer); playTimer = null; setPlayBtn(); }
+  function stop() { const was = !!playTimer; clearTimeout(playTimer); playTimer = null; playWaiting = false; setPlayBtn(); if (frames.length) progress(); if (was) emit(); }
 
   // ---- On / off --------------------------------------------------------------------------------------
   function turnOn() {
@@ -248,10 +310,11 @@
     stop();
     clearInterval(refreshTimer); refreshTimer = null;
     removeAll();
-    frames = []; frame = 0; nowIdx = 0; run = null;
+    frames = []; frame = 0; nowIdx = 0; run = null; displayed = null; lastNote = ''; blank = false;
     $('radarStamp').textContent = ''; $('radarWhen').textContent = 'Latest'; $('radarWhen').classList.remove('is-fc');
     $('radarKind').textContent = ''; $('radarKind').classList.remove('is-fc');
     $('radarScale').hidden = true; status('');
+    emit();
   }
 
   $('chkRadar').checked = pref.on;
@@ -270,6 +333,7 @@
     if (!pref.on) return;
     // Rebuild the frame list with or without the forecast, back on the latest radar.
     [...added].forEach(k => { if (k[0] === 'f') removeKey(k); });
+    if (displayed && displayed[0] === 'f') displayed = null;
     frames = [];
     refresh();
   });
@@ -285,7 +349,7 @@
   $('radarOpacity').addEventListener('input', e => {
     pref.opacity = +e.target.value; savePref();
     $('radarOpacityVal').textContent = pref.opacity + '%';
-    if (pref.on && frames.length) show(frame);
+    if (pref.on && frames.length) paint(true);
   });
   // Screen hidden: stop the loop (battery); catch up when it comes back.
   document.addEventListener('visibilitychange', () => {
@@ -295,5 +359,12 @@
 
   setPlayBtn();
   if (pref.on) turnOn();
-  window.MHM.radar = { on: () => { if (!pref.on) $('chkRadar').click(); }, off: () => { if (pref.on) $('chkRadar').click(); }, run: () => run };
+  window.MHM.radar = {
+    on: () => { if (!pref.on) $('chkRadar').click(); }, off: () => { if (pref.on) $('chkRadar').click(); }, run: () => run,
+    // For the main time bar (timebar.js).
+    timeline: () => ({ on: pref.on, frames: frames.map(f => ({ t: f.t, fc: f.fc })), frame, nowIdx, blank, playing: !!playTimer }),
+    go: i => { stop(); if (i < 0) { blank = true; paint(); } else show(i); },
+    togglePlay: () => $('radarPlay').click(),
+    onChange: fn => changeFns.push(fn),
+  };
 })();

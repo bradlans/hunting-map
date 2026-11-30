@@ -22,6 +22,15 @@ Open it
   to get the GPS dot.
 
 Using it
+  Time bar     - (bottom of the map, always there) one time for everything: radar, wind
+                 cones, wind flow, the weather chip and thermals. With Radar on it runs from
+                 the past hour of radar, through the radar forecast (to +6 h), then on through
+                 the hourly forecast to +48 h; with Radar off it's the 48 forecast hours. The
+                 label says the time (orange = forecast); marks under it show Now (white) and
+                 where the radar forecast ends (orange). Past that, the radar goes blank.
+                 Play loops the radar when Radar is on, or steps through the forecast hours
+                 when it's off. The Time sliders under Wind and weather and the radar slider
+                 move with it.
   Layers and Pins button (top) opens the panel:
   Quick buttons - every on/off row in the Layers tab (and "Show pins, lines and areas"
                  in the Pins tab) has a small pin button at its right end. Tap it to put
@@ -54,7 +63,13 @@ Using it
                  NOAA's HRRR model every 15 minutes for 2 hours, then every 30 minutes to
                  6 hours; the panel names the model run it came from. Play runs the past
                  hour into the forecast so you can see what is coming and about when; the
-                 slider steps through by hand. Untick Forecast for radar only. The forecast
+                 slider steps through by hand. Every frame starts downloading as soon as
+                 Radar is switched on (the panel counts them), and Play and the slider only
+                 show frames that have finished loading, so the loop doesn't flicker; after
+                 moving the map, frames still loading are skipped for a moment. The radar is
+                 drawn smooth at its true detail (about half-km cells for measured radar, 3 km
+                 for the forecast) rather than as magnified blocks. Untick Forecast for radar
+                 only. The forecast
                  is a model's guess: good for whether rain or snow is coming and roughly
                  when, not the exact minute or spot. Its very weak returns (cloud, under
                  about 10 dBZ) are left off so it doesn't tint the whole map. Fill sets how

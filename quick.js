@@ -19,7 +19,7 @@
     'chkHap': 'HAP', 'chkHapInactive': 'Inactive HAP', 'chkCf': 'Comm. Forest',
     'grp-wind': 'Wind', 'chkWind': 'Wind arrows', 'chkCones': 'Wind cones', 'chkWindFlow': 'Wind flow',
     'chkWeather': 'Weather', 'chkRadar': 'Radar', 'chkRadarFc': 'Radar forecast',
-    'chkContours': 'Contours', 'chkParcels': 'Parcels', 'chkTrees': 'Tree types', 'chkCrops': 'Crops', 'chkThermals': 'Thermals',
+    'chkContours': 'Contours', 'chkParcels': 'Parcels', 'chkTrees': 'Tree types', 'chkCrops': 'Crops', 'chkThermals': 'Thermals', 'chkSim': 'Simulator',
   };
   function nameOf(box) {
     if (NAMES[box.id]) return NAMES[box.id];

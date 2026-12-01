@@ -465,6 +465,7 @@
   });
 
   map.on('click', e => {
+    if (window.MHM.simClick && window.MHM.simClick(e)) return; // hunting simulator picking spots (sim.js)
     if (window.MHM.measureClick && window.MHM.measureClick(e)) return; // measure tool (measure.js)
     if (window.MHM.friendClick && window.MHM.friendClick(e)) return; // friend dots (friends.js)
     if (window.MHM.onMapClick && window.MHM.onMapClick(e)) return; // pins (pins.js)
@@ -514,6 +515,7 @@
     { chk: 'chkCrops', key: 'mhm.crops.v1', file: 'crops.js', api: 'crops', name: 'Crop fields' },
     { chk: 'chkWindFlow', key: 'mhm.windflow.v1', file: 'windflow.js', api: 'windflow', name: 'Wind flow' },
     { chk: 'chkThermals', key: 'mhm.thermals.v1', file: 'thermals.js', api: 'thermals', name: 'Thermals' },
+    { chk: 'chkSim', key: 'mhm.simOn.v1', file: 'sim.js', api: 'sim', name: 'the hunting simulator', fresh: true },
   ].forEach(x => {
     if (!$(x.chk)) return; // an older cached page without this checkbox (GitHub Pages ignores ?v=)
     const pref = () => { try { return JSON.parse(localStorage.getItem(x.key)) || {}; } catch (e) { return {}; } };
@@ -532,6 +534,8 @@
     $(x.chk).addEventListener('change', e => set(e.target.checked));
     // Start saved-on extras once every page script has run (Wind flow needs wx.js's time slider).
     const go = () => { if (x.chk !== 'chkWindFlow') $('extras').open = true; set(true); };
+    // The simulator starts fresh each visit (fresh: true); the others come back as you left them.
+    if (x.fresh) { $(x.chk).checked = false; return; }
     if (pref().on) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go(); }
   });
 })();

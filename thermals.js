@@ -1,10 +1,11 @@
 // Extras > Thermals: predicted thermal air flow from the terrain, the sun and the forecast, at the
 // wind and weather Time slider's hour. Loaded only when switched on (app.js); off() removes it all.
-//   Orange arrows: air (and scent) rising uphill, on slopes the sun is heating.
-//   Blue arrows:   air sinking downhill, in the evening, at night and on shaded slopes in the morning.
-//   Blue wash:     cold-air pooling, where sinking air collects in low spots and valley bottoms.
-// Light wind lets thermals run the show; strong wind (about 15 mph and up) overrides them, so the
-// arrows fade as the forecast wind rises. A model, not a measurement.
+//   Moving orange streaks: air (and scent) rising uphill, on slopes the sun is heating.
+//   Moving blue streaks:   air sinking downhill: evenings, nights, and shaded slopes early and late.
+//   Soft blue haze:        cold air settling in low spots and valley bottoms.
+// A one-line headline says what the air is doing; the scent cones at stands (wx.js) blend in the
+// thermal drift while this is on. Light wind lets thermals rule; about 15 mph and up overrides them.
+// A model, not a measurement.
 // Data: terrain from the AWS Terrain Tiles (Mapzen "Terrarium", USGS 3DEP in the US, free, no
 // key); cloud cover and wind from Open-Meteo (NOAA models); the sun's position is calculated here.
 
@@ -14,7 +15,7 @@
   const fc = window.MHM.fc;
   const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
   const API = 'https://api.open-meteo.com/v1/forecast';
-  const MIN_ZOOM = 11, MAX_DEM = 14, MAX_TILES = 36, GRID_PX = 46;
+  const MIN_ZOOM = 11, MAX_DEM = 14, MAX_TILES = 36;
   const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
   const compass = deg => COMPASS[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
   const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
@@ -31,12 +32,11 @@
   // ---- Panel ---------------------------------------------------------------------------------------
   const box = $('thermalBox');
   box.innerHTML =
-    '<div class="crop-legend" aria-hidden="true" style="padding-top:0">' +
-    '<span><i style="background:#ff7a1a"></i>Rising (uphill)</span><span><i style="background:#3fa9ff"></i>Sinking (downhill)</span>' +
-    '<span><i style="background:rgba(80,150,255,.45);border:1px solid #3fa9ff"></i>Cold air pools</span></div>' +
-    '<p class="small" id="thStatus"></p>' +
-    '<p class="small">Uses the Time slider under Wind and weather. Thermals carry scent uphill on sunny slopes in the day and downhill (into low spots) in the evening and at night; strong wind overrides them. Predicted from terrain, sun angle and forecast clouds and wind, so real air in the woods will vary. Zoom in to see them.</p>';
-  const status = t => { $('thStatus').textContent = t || ''; };
+    '<div class="th-head"><span class="th-ico" id="thIco"></span><div><b id="thWhat">Loading…</b><span id="thSub"></span></div></div>' +
+    '<p class="th-why" id="thWhy"></p>' +
+    '<div class="crop-legend" aria-hidden="true" style="padding-top:2px"><span><i style="background:#ff7a1a"></i>Rising</span><span><i style="background:#3498ff"></i>Sinking</span><span><i style="background:rgba(90,160,255,.45)"></i>Cold air settles</span></div>' +
+    '<p class="small" id="thCones">Turn on <b>Cones at pins</b> (Wind and weather) to see where your scent goes from each stand, wind and thermals together.</p>' +
+    '<p class="small">Moves with the Time slider. Tap the map for a spot. A prediction from terrain, sun and forecast; real air in the woods varies.</p>';
 
   // ---- Sun position (NOAA's simplified formulas; good to a fraction of a degree) ------------------
   function sun(ms, lat, lng) {
@@ -178,89 +178,142 @@
     return { dir: net > 0 ? 1 : -1, k: clamp(Math.abs(net), 0, 1), bearing: net > 0 ? t.up : down, pool };
   }
 
-  // ---- Drawing --------------------------------------------------------------------------------------
-  function arrowImage(fill) {
-    const s = 44, c = document.createElement('canvas'); c.width = s; c.height = s;
-    const g = c.getContext('2d');
-    g.translate(s / 2, s / 2);
-    g.beginPath(); g.moveTo(0, -19); g.lineTo(10, -4); g.lineTo(4, -4); g.lineTo(4, 17); g.lineTo(-4, 17); g.lineTo(-4, -4); g.lineTo(-10, -4); g.closePath();
-    g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.75)'; g.stroke();
-    g.fillStyle = fill; g.fill();
-    return g.getImageData(0, 0, s, s);
+  // ---- Drawing: moving streaks (like Wind flow) and a soft haze where cold air settles ----------------
+  const CELLPX = 10;
+  const UP_COL = 'rgba(255,122,26,0.95)', DOWN_COL = 'rgba(52,152,255,0.95)';
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let flowCv = null, field = null, particles = [], raf = 0, moving = false, viewStats = null;
+  function makeCanvas() {
+    const c = document.createElement('canvas');
+    c.className = 'thermal-flow-canvas';
+    c.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none';
+    const mc = map.getCanvas(); mc.parentNode.insertBefore(c, mc.nextSibling);
+    return c;
   }
-  let poolCanvas = null, poolPause = 0;
-  function ensureLayers() {
-    if (!map.hasImage('th-up')) map.addImage('th-up', arrowImage('#ff7a1a'), { pixelRatio: 2 });
-    if (!map.hasImage('th-down')) map.addImage('th-down', arrowImage('#3fa9ff'), { pixelRatio: 2 });
-    const before = map.getLayer('wind') ? 'wind' : undefined;
-    if (!map.getSource('th-arrows')) {
-      map.addSource('th-arrows', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: 'Terrain: AWS Terrain Tiles (USGS 3DEP) · Thermals forecast: Open-Meteo' });
-      map.addLayer({ id: 'th-arrows', type: 'symbol', source: 'th-arrows', minzoom: MIN_ZOOM - 0.5,
-        layout: { 'icon-image': ['case', ['>', ['get', 'dir'], 0], 'th-up', 'th-down'], 'icon-rotate': ['get', 'b'], 'icon-rotation-alignment': 'map',
-          'icon-size': ['interpolate', ['linear'], ['get', 'k'], 0.1, 0.5, 1, 1.05], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
-        paint: { 'icon-opacity': ['interpolate', ['linear'], ['get', 'k'], 0.1, 0.55, 0.6, 1] } }, before);
+  function sizeCanvas() {
+    const mc = map.getCanvas(), w = mc.clientWidth, h = mc.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    flowCv.style.width = w + 'px'; flowCv.style.height = h + 'px';
+    flowCv.width = Math.round(w * dpr); flowCv.height = Math.round(h * dpr);
+    flowCv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+    return [w, h];
+  }
+  const toMos = (lng, lat) => [lngToX(lng, mos.dz) - mos.tx0 * 256, latToY(lat, mos.dz) - mos.ty0 * 256];
+  // Screen-space flow: px per frame and rising/sinking for each CELLPX block.
+  function buildField(C) {
+    const [w, h] = sizeCanvas(), cols = Math.ceil(w / CELLPX) + 1, rows = Math.ceil(h / CELLPX) + 1;
+    const fx = new Float32Array(cols * rows), fy = new Float32Array(cols * rows), sg = new Int8Array(cols * rows), kk = new Float32Array(cols * rows);
+    const c = map.getCenter(), p0 = map.project(c), d = 0.001, pe = map.project([c.lng + d, c.lat]), pn = map.project([c.lng, c.lat + d]);
+    const ex = [pe.x - p0.x, pe.y - p0.y], nx = [pn.x - p0.x, pn.y - p0.y], le = Math.hypot(ex[0], ex[1]) || 1, ln = Math.hypot(nx[0], nx[1]) || 1;
+    ex[0] /= le; ex[1] /= le; nx[0] /= ln; nx[1] /= ln;
+    let up = 0, dn = 0, pool = 0, n = 0;
+    for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
+      const ll = map.unproject([q * CELLPX, r * CELLPX]), [px, py] = toMos(ll.lng, ll.lat);
+      if (px < 0 || py < 0 || px >= mos.W || py >= mos.H) continue;
+      const fl = flowAt(terrainAt(px, py), C), k = r * cols + q; n++;
+      if (fl.pool > 0.25) pool++;
+      if (!fl.dir) continue;
+      if (fl.dir > 0) up++; else dn++;
+      const b = rad(fl.bearing), sp = 0.35 + 1.7 * fl.k, ux = Math.sin(b), uy = Math.cos(b);
+      fx[k] = (ux * ex[0] + uy * nx[0]) * sp; fy[k] = (ux * ex[1] + uy * nx[1]) * sp; sg[k] = fl.dir; kk[k] = fl.k;
     }
+    field = { cols, rows, fx, fy, sg, kk, w, h };
+    viewStats = { up: up / Math.max(1, n), dn: dn / Math.max(1, n), pool: pool / Math.max(1, n) };
+    flowCv.getContext('2d').clearRect(0, 0, w, h);
+    const want = Math.max(300, Math.min(2200, Math.round(w * h / 420 * Math.min(1, (viewStats.up + viewStats.dn) * 1.6))));
+    particles = []; for (let i = 0; i < want; i++) particles.push(spawn({}));
+    start();
   }
+  function at(x, y) {
+    const f = field, q = clamp(x / CELLPX, 0, f.cols - 2), r = clamp(y / CELLPX, 0, f.rows - 2), i = Math.floor(q), j = Math.floor(r), tx = q - i, ty = r - j, k = j * f.cols + i;
+    const L = a => (a[k] * (1 - tx) + a[k + 1] * tx) * (1 - ty) + (a[k + f.cols] * (1 - tx) + a[k + f.cols + 1] * tx) * ty;
+    return [L(f.fx), L(f.fy), f.sg[Math.round(r) * f.cols + Math.round(q)]];
+  }
+  // New streaks start where there's flow to show.
+  function spawn(p) {
+    for (let t = 0; t < 6; t++) { p.x = Math.random() * field.w; p.y = Math.random() * field.h; const v = at(p.x, p.y); if (v[2]) break; }
+    p.age = Math.floor(Math.random() * 70); return p;
+  }
+  function frame() {
+    raf = 0;
+    if (!on || moving || !field || document.hidden) return;
+    const g = flowCv.getContext('2d'), f = field;
+    g.globalCompositeOperation = 'destination-in'; g.fillStyle = 'rgba(0,0,0,0.92)'; g.fillRect(0, 0, f.w, f.h); g.globalCompositeOperation = 'source-over';
+    g.lineWidth = 1.8; g.lineCap = 'round';
+    const upPath = new Path2D(), dnPath = new Path2D();
+    for (const p of particles) {
+      const [dx, dy, s] = at(p.x, p.y), nx = p.x + dx, ny = p.y + dy;
+      if (++p.age > 80 || !s || nx < 0 || ny < 0 || nx > f.w || ny > f.h) { spawn(p); p.age = 0; continue; }
+      const path = s > 0 ? upPath : dnPath; path.moveTo(p.x, p.y); path.lineTo(nx, ny);
+      p.x = nx; p.y = ny;
+    }
+    g.strokeStyle = UP_COL; g.stroke(upPath); g.strokeStyle = DOWN_COL; g.stroke(dnPath);
+    raf = requestAnimationFrame(frame);
+  }
+  function start() {
+    if (reduced) { // a still picture of short strokes instead of motion
+      const g = flowCv.getContext('2d'); g.lineWidth = 2; g.lineCap = 'round';
+      for (let y = 10; y < field.h; y += 26) for (let x = 10; x < field.w; x += 26) { const [dx, dy, s] = at(x, y); if (!s) continue; g.strokeStyle = s > 0 ? UP_COL : DOWN_COL; g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx * 7, y + dy * 7); g.stroke(); }
+      return;
+    }
+    if (!raf) raf = requestAnimationFrame(frame);
+  }
+  function stopFlow() { if (raf) cancelAnimationFrame(raf); raf = 0; if (flowCv) flowCv.getContext('2d').clearRect(0, 0, flowCv.width, flowCv.height); }
+  let poolCanvas = null, poolPause = 0;
   function drawPool(C) {
     const M = mos, f = Math.min(1, 640 / Math.max(M.W, M.H)), w = Math.max(1, Math.round(M.W * f)), h = Math.max(1, Math.round(M.H * f));
     if (!poolCanvas) poolCanvas = document.createElement('canvas');
     poolCanvas.width = w; poolCanvas.height = h;
     const g = poolCanvas.getContext('2d'), img = g.createImageData(w, h), d = img.data;
-    let any = false;
-    if (C.night > 0.02 || C.day < 0.98) {
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const t = terrainAt((x + 0.5) / f, (y + 0.5) / f), p = flowAt(t, C).pool;
-        if (p > 0.04) { const i = (y * w + x) * 4; d[i] = 70; d[i + 1] = 140; d[i + 2] = 255; d[i + 3] = Math.round(150 * p); any = true; }
-      }
+    if (C.night > 0.02 || C.day < 0.98) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = flowAt(terrainAt((x + 0.5) / f, (y + 0.5) / f), C).pool;
+      if (p > 0.05) { const i = (y * w + x) * 4; d[i] = 90; d[i + 1] = 160; d[i + 2] = 255; d[i + 3] = Math.round(110 * p); }
     }
     g.putImageData(img, 0, 0);
     const coords = [[xToLng(M.tx0 * 256, M.dz), yToLat(M.ty0 * 256, M.dz)], [xToLng((M.tx0 + M.nx) * 256, M.dz), yToLat(M.ty0 * 256, M.dz)],
       [xToLng((M.tx0 + M.nx) * 256, M.dz), yToLat((M.ty0 + M.ny) * 256, M.dz)], [xToLng(M.tx0 * 256, M.dz), yToLat((M.ty0 + M.ny) * 256, M.dz)]];
-    // A canvas source reads the canvas straight onto the map (no image to encode and reload).
-    // It only re-reads while "playing", so play for a moment after each redraw.
     const src = map.getSource('th-pool');
-    if (src) {
-      src.setCoordinates(coords);
-      src.play(); clearTimeout(poolPause); poolPause = setTimeout(() => { const s2 = map.getSource('th-pool'); if (s2) s2.pause(); }, 300);
-    } else {
-      map.addSource('th-pool', { type: 'canvas', canvas: poolCanvas, coordinates: coords, animate: false });
-      map.addLayer({ id: 'th-pool', type: 'raster', source: 'th-pool', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'th-arrows');
+    if (src) { src.setCoordinates(coords); src.play(); clearTimeout(poolPause); poolPause = setTimeout(() => { const s2 = map.getSource('th-pool'); if (s2) s2.pause(); }, 300); }
+    else {
+      map.addSource('th-pool', { type: 'canvas', canvas: poolCanvas, coordinates: coords, animate: false, attribution: 'Terrain: AWS Terrain Tiles (USGS 3DEP) · Thermals forecast: Open-Meteo' });
+      map.addLayer({ id: 'th-pool', type: 'raster', source: 'th-pool', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, map.getLayer('wind') ? 'wind' : undefined);
     }
-    return any;
   }
+
+  // ---- The headline -----------------------------------------------------------------------------------------
+  const ICON = {
+    up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l6 7h-4v10h-4V10H6z" fill="#ff7a1a"/></svg>',
+    down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21l6-7h-4V4h-4v10H6z" fill="#3498ff"/></svg>',
+    mixed: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3l4.5 5.5H10V14H6V8.5H3.5z" fill="#ff7a1a"/><path d="M16 21l4.5-5.5H18V10h-4v5.5h-2.5z" fill="#3498ff"/></svg>',
+    wind: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3M3 12h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    flat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16M4 14h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+  };
+  function headline(C) {
+    const v = viewStats || { up: 0, dn: 0, pool: 0 }, any = v.up + v.dn;
+    let k, what, why;
+    if (C.calm < 0.35) { k = 'wind'; what = 'Wind in charge'; why = 'At ' + Math.round(C.wind) + ' mph the wind carries your scent; thermals hardly matter.'; }
+    else if (any < 0.06) { k = 'flat'; what = 'Little thermal flow'; why = C.cloud > 80 ? 'Heavy cloud keeps thermals weak; the wind decides.' : 'Not much heating or cooling right now; the wind decides.'; }
+    else if (v.up > v.dn * 2) { k = 'up'; what = 'Rising uphill'; why = 'The sun is warming the slopes: scent drifts up them.'; }
+    else if (v.dn > v.up * 2) { k = 'down'; what = 'Sinking downhill'; why = 'The air is cooling: scent drains down the slopes' + (v.pool > 0.04 ? ' and settles in low spots.' : '.'); }
+    else { k = 'mixed'; what = 'Turning over'; why = 'Sunny slopes are rising while shaded ones still drain.'; }
+    $('thIco').innerHTML = ICON[k]; $('thIco').className = 'th-ico ' + k;
+    $('thWhat').textContent = what;
+    $('thSub').textContent = fc.label(true) + ' · ' + (C.sun.alt > 0 ? 'sun ' + Math.round(C.sun.alt) + '° up' : 'sun down') + (C.haveWx ? ' · ' + Math.round(C.cloud) + '% cloud · wind ' + Math.round(C.wind) + ' mph' : ' · forecast not loaded');
+    $('thWhy').textContent = why;
+  }
+  function message(what, why) { $('thIco').innerHTML = ICON.flat; $('thIco').className = 'th-ico flat'; $('thWhat').textContent = what; $('thSub').textContent = ''; $('thWhy').textContent = why || ''; }
+  function paintCones() { const c = $('thCones'); if (c) c.hidden = !!($('chkCones') && $('chkCones').checked); }
+
   function draw() {
     if (!on || !mos) return;
-    ensureLayers();
     const C = conditions(); last = C;
-    // Arrows on a screen grid inside the view.
-    const z = map.getZoom(), step = GRID_PX / Math.pow(2, z - mos.dz + 1);
-    const b = map.getBounds();
-    const x0 = Math.max(step / 2, lngToX(b.getWest(), mos.dz) - mos.tx0 * 256), x1 = Math.min(mos.W - 1, lngToX(b.getEast(), mos.dz) - mos.tx0 * 256);
-    const y0 = Math.max(step / 2, latToY(b.getNorth(), mos.dz) - mos.ty0 * 256), y1 = Math.min(mos.H - 1, latToY(b.getSouth(), mos.dz) - mos.ty0 * 256);
-    const feats = []; let up = 0, dn = 0;
-    if (z >= MIN_ZOOM) {
-      const gx0 = Math.ceil(x0 / step) * step, gy0 = Math.ceil(y0 / step) * step;
-      for (let py = gy0; py <= y1; py += step) for (let px = gx0; px <= x1; px += step) {
-        const fl = flowAt(terrainAt(px, py), C);
-        if (!fl.dir) continue;
-        if (fl.dir > 0) up++; else dn++;
-        feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [xToLng(mos.tx0 * 256 + px, mos.dz), yToLat(mos.ty0 * 256 + py, mos.dz)] },
-          properties: { dir: fl.dir, k: +fl.k.toFixed(2), b: Math.round(fl.bearing) } });
-      }
-    }
-    map.getSource('th-arrows').setData({ type: 'FeatureCollection', features: feats });
-    const pools = z >= MIN_ZOOM && drawPool(C);
-    // Panel line: what the model sees for this hour.
-    const when = fc.label(true);
-    const s = C.sun.alt > 0 ? 'sun ' + Math.round(C.sun.alt) + '° up' : 'sun down';
-    const what = !feats.length && !pools ? 'little thermal flow' : up > dn * 1.5 ? 'mostly rising uphill' : dn > up * 1.5 ? 'mostly sinking downhill' : 'mixed (turning over)';
-    status(when + ': ' + s + (C.haveWx ? ', ' + Math.round(C.cloud) + '% cloud, wind ' + Math.round(C.wind) + ' mph' : '') + '. ' +
-      what.charAt(0).toUpperCase() + what.slice(1) + (pools ? ', cold air pooling in low spots' : '') + '.' +
-      (C.calm < 0.35 ? ' Wind this strong mostly overrides thermals.' : '') + (C.haveWx ? '' : ' (Forecast not loaded: assuming partly cloudy, light wind.)'));
+    if (!moving) buildField(C);
+    drawPool(C);
+    headline(C);
+    if (window.MHM.refreshCones) window.MHM.refreshCones();
   }
   function clearDraw() {
-    ['th-arrows', 'th-pool'].forEach(id => { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); });
-    ['th-up', 'th-down'].forEach(id => { if (map.hasImage(id)) map.removeImage(id); });
+    stopFlow(); field = null; particles = [];
+    ['th-pool'].forEach(id => { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); });
     clearTimeout(poolPause); poolCanvas = null;
   }
 
@@ -268,68 +321,84 @@
     if (!on) return;
     if (busy) { again = true; return; }
     if (map.getZoom() < MIN_ZOOM) {
-      if (map.getSource('th-arrows')) map.getSource('th-arrows').setData({ type: 'FeatureCollection', features: [] });
+      stopFlow(); field = null;
       if (map.getLayer('th-pool')) map.setLayoutProperty('th-pool', 'visibility', 'none');
-      status('Zoom in to see thermals.');
+      message('Zoom in to see thermals', 'Thermals follow the shape of the land, so they show from about a mile across or closer.');
       return;
     }
     if (map.getLayer('th-pool')) map.setLayoutProperty('th-pool', 'visibility', 'visible');
     busy = true;
     try {
       const v = viewTiles();
-      if (v.nx * v.ny > MAX_TILES) { status('Zoom in a little more to see thermals.'); return; }
+      if (v.nx * v.ny > MAX_TILES) { message('Zoom in a little more', ''); return; }
       const wxJob = fetchWx().catch(err => { console.warn('Thermals weather:', err.message); });
-      if (!covers(mos, v)) { status('Loading terrain...'); mos = await buildMosaic(v); }
+      if (!covers(mos, v)) { message('Loading terrain…', ''); mos = await buildMosaic(v); }
       await wxJob;
       if (on) draw();
     } catch (err) {
       console.warn('Thermals:', err.message);
-      status('Could not load terrain for thermals. Check your connection.');
+      message('Could not load terrain', 'Check your connection.');
     } finally {
       busy = false;
       if (again) { again = false; refresh(); }
     }
   }
 
+  // ---- For the scent cones (wx.js): the thermal drift at a spot, at the slider's hour -------------------------
+  window.MHM.thermalVector = (lng, lat) => {
+    if (!on || !mos || !last || map.getZoom() < MIN_ZOOM) return null;
+    const [px, py] = toMos(lng, lat);
+    if (px < 0 || py < 0 || px >= mos.W || py >= mos.H) return null;
+    const fl = flowAt(terrainAt(px, py), last);
+    return fl.dir ? { dir: fl.dir, k: fl.k, bearing: fl.bearing, pool: fl.pool } : { dir: 0, k: 0, bearing: 0, pool: fl.pool };
+  };
+
   // ---- Tap: thermals at that spot (app.js adds it to the land popup) ----------------------------------
   window.MHM.thermalPop = lngLat => {
     if (!on || !mos || !last || map.getZoom() < MIN_ZOOM) return null;
-    const px = lngToX(lngLat.lng, mos.dz) - mos.tx0 * 256, py = latToY(lngLat.lat, mos.dz) - mos.ty0 * 256;
+    const [px, py] = toMos(lngLat.lng, lngLat.lat);
     if (px < 0 || py < 0 || px >= mos.W || py >= mos.H) return null;
     const t = terrainAt(px, py), C = conditions(), fl = flowAt(t, C);
     const strength = fl.k > 0.6 ? 'strong' : fl.k > 0.3 ? 'moderate' : 'light';
-    let msg;
-    if (fl.dir > 0) msg = 'Rising uphill toward ' + compass(fl.bearing) + ' (' + strength + '). Scent drifts up the slope.';
-    else if (fl.dir < 0) msg = 'Sinking downhill toward ' + compass(fl.bearing) + ' (' + strength + '). Scent drifts down the slope.';
-    else msg = fl.pool > 0.2 ? 'Little flow here.' : t.slope < 1.5 ? 'Flat: little thermal flow; the wind decides.' : 'Little thermal flow (turning over, or the wind is in charge).';
-    if (fl.pool > 0.2) msg += ' Cold air pools in this low spot: scent settles and hangs here.';
+    let msg = fl.dir > 0 ? 'Rising uphill toward ' + compass(fl.bearing) + ' (' + strength + '): scent drifts up the slope.'
+      : fl.dir < 0 ? 'Sinking downhill toward ' + compass(fl.bearing) + ' (' + strength + '): scent drifts down the slope.'
+      : t.slope < 1.5 ? 'Flat ground: the wind decides.' : 'Little thermal flow here right now.';
+    if (fl.pool > 0.2) msg += ' Cold air settles in this low spot, so scent hangs here.';
     const el = document.createElement('div');
     el.className = 'pop crop-pop';
-    el.innerHTML = '<div class="crop-guess"><b>Thermals</b> (' + esc(fc.label(true)) + '): ' + esc(msg) +
-      '<br><small>' + Math.round(t.slope) + '° slope facing ' + compass((t.up + 180) % 360) + ', ' + Math.round(t.elev * 3.28084).toLocaleString() + ' ft' +
-      (C.calm < 0.35 ? '. Wind ' + Math.round(C.wind) + ' mph mostly overrides thermals.' : '') + '</small></div>';
+    el.innerHTML = '<div class="crop-guess"><b>Thermals</b> ' + esc(fc.label(true)) + ': ' + esc(msg) + '<br><small>' + Math.round(t.slope) + '° slope facing ' + compass((t.up + 180) % 360) + ' · ' + Math.round(t.elev * 3.28084).toLocaleString() + ' ft</small></div>';
     return el;
   };
 
   // ---- On / off -------------------------------------------------------------------------------------
-  const onMove = () => { clearTimeout(moveTimer); moveTimer = setTimeout(refresh, 500); };
+  const onMoveStart = () => { moving = true; stopFlow(); };
+  const onMove = () => { moving = false; clearTimeout(moveTimer); moveTimer = setTimeout(refresh, 350); };
+  const onResize = () => { if (on && mos && !moving && last) buildField(last); };
+  const onVis = () => { if (!document.hidden && on && field) start(); };
   const onHour = () => { if (on) refresh(); };
   fc.on(onHour);
   function onFn() {
     if (on) return;
     on = true; box.hidden = false;
-    map.on('moveend', onMove);
+    flowCv = makeCanvas();
+    map.on('movestart', onMoveStart); map.on('moveend', onMove); map.on('resize', onResize);
+    document.addEventListener('visibilitychange', onVis);
+    if ($('chkCones')) $('chkCones').addEventListener('change', paintCones);
+    paintCones();
     window.MHM.onLoad(refresh);
   }
   function offFn() {
     if (!on) return;
     on = false; box.hidden = true;
-    map.off('moveend', onMove); clearTimeout(moveTimer);
-    clearDraw(); mos = null; last = null; tiles.clear(); status('');
+    map.off('movestart', onMoveStart); map.off('moveend', onMove); map.off('resize', onResize); clearTimeout(moveTimer);
+    document.removeEventListener('visibilitychange', onVis);
+    clearDraw(); if (flowCv) flowCv.remove(); flowCv = null;
+    mos = null; last = null; viewStats = null; tiles.clear();
+    if (window.MHM.refreshCones) window.MHM.refreshCones();
   }
   // Keep "Now" current while the page stays open.
   setInterval(() => { if (on && !fc.hour && !document.hidden && mos) draw(); }, 10 * 60e3);
-  window.MHM.thermals = { on: onFn, off: offFn, state: () => ({ on, mosaic: mos && { dz: mos.dz, W: mos.W, H: mos.H, m: +mos.m.toFixed(1) }, last }),
+  window.MHM.thermals = { on: onFn, off: offFn, state: () => ({ on, mosaic: mos && { dz: mos.dz, W: mos.W, H: mos.H, m: +mos.m.toFixed(1) }, last, view: viewStats, particles: particles.length }),
     whatIf: w => { whatIf = w || null; if (on) draw(); } };
   if ($('chkThermals').checked) onFn();
 })();

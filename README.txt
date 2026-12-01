@@ -18,8 +18,24 @@ West Virginia
 
 Open it
   https://bradlans.github.io/hunting-map/
-  On a phone, open the link and choose "Add to Home Screen". Allow location when asked
-  to get the GPS dot.
+  On a phone, open the link and choose Install app (or "Add to Home Screen"); there's
+  also an Install as an app button under Layers > Extras > Offline maps. Allow location
+  when asked to get the GPS dot.
+
+No signal
+  Once the map has been opened with signal, it works without it: the page, its scripts,
+  the public land for Michigan and West Virginia, and your pins all load offline, along
+  with any base map areas you saved (Extras > Offline maps). With signal it always gets
+  the newest version. Live data (station wind, forecasts, weather, radar, parcels, HAP and
+  Commercial Forest refreshes, sync) waits for signal; a message says when you lose and
+  regain it. Satellite (Esri) can't be saved; Hybrid saves as the aerial imagery, and its
+  road and place names need signal.
+  Offline maps - (Extras > Offline maps) save Topo and/or Hybrid for the area on screen,
+                 from a little farther out than now down to full or good detail; it shows
+                 how many tiles and roughly how many MB first. Saved areas are listed with
+                 Show (zooms there and outlines it) and Delete (tap twice; tiles another
+                 saved area still uses are kept). Shows how much storage the browser is
+                 using. Very large areas are refused: zoom in or pick less detail.
 
 Using it
   Time bar     - (bottom of the map, always there) one time for everything: radar, wind
@@ -114,18 +130,20 @@ Extras (bottom of the Layers tab, tap "Extras" to open)
   Thermals     - off by default; when off, nothing for it is downloaded or run. When on,
                  predicted thermal air flow at the Time slider's hour (under Wind and
                  weather), worked out from the terrain, where the sun is, and the forecast
-                 cloud cover and wind:
-                   Orange arrows - air rising uphill, on slopes the sun is heating (sunny
-                     days; strongest on slopes facing the sun). Scent drifts up the slope.
-                   Blue arrows - air sinking downhill: evening and night, and shaded slopes
-                     early and late in the day. Scent drifts down the slope.
-                   Blue wash - cold-air pooling: where sinking air collects in low spots
-                     and creek bottoms (clear, calm evenings and nights into early morning).
-                     Scent settles and hangs there.
-                 Clear skies and light wind make thermals strongest; thick cloud weakens
-                 them, and wind of about 15 mph or more overrides them, so the arrows fade.
-                 The panel line says what the model sees for that hour (sun angle, cloud,
-                 wind). Tap the map for that spot's flow, slope, facing and elevation.
+                 cloud cover and wind, drawn like Wind flow:
+                   Moving orange streaks - air rising uphill, on slopes the sun is heating.
+                     Scent drifts up the slope. Faster streaks = stronger.
+                   Moving blue streaks - air sinking downhill: evening and night, and shaded
+                     slopes early and late in the day. Scent drifts down the slope.
+                   Soft blue haze - cold air settling in low spots and creek bottoms (clear,
+                     calm evenings into early morning). Scent hangs there.
+                 A headline says what the air is doing in one line (Rising uphill, Sinking
+                 downhill, Turning over, Little thermal flow, or Wind in charge) with the
+                 hour, sun, cloud and wind under it. While Thermals is on, Cones at pins
+                 point where your scent goes with wind and thermals together, and the cone's
+                 popup says which way the thermals are moving. Clear skies and light wind
+                 make thermals strongest; thick cloud weakens them; about 15 mph of wind
+                 overrides them. Tap the map for that spot's flow, slope, facing and elevation.
                  Zoom in (about a mile across or closer) to see it. A model, not a
                  measurement: real air in the woods swirls, so use it for the general
                  pattern. Terrain from the AWS Terrain Tiles (USGS 3DEP elevation), cloud and

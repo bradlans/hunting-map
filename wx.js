@@ -107,8 +107,18 @@
   function coneFeature(p, w) {
     const i = fc.index(w.times);
     if (i == null || w.spd[i] == null || w.dir[i] == null) return null;
-    const mph = w.spd[i], from = w.dir[i], gust = w.gust[i] || 0;
-    const props = { mph: Math.round(mph), gust: Math.round(gust), from: compass(from), dir: from, name: p.name || '', color: color(mph) };
+    const wind = w.spd[i], gust = w.gust[i] || 0;
+    let mph = wind, from = w.dir[i];
+    const props = { mph: Math.round(wind), gust: Math.round(gust), from: compass(from), dir: from, name: p.name || '', color: color(wind) };
+    // With Thermals on, scent goes where wind and thermal drift together push it. A thermal moves
+    // air at roughly 1-3 mph (PLACEHOLDER), so it steers light-wind scent and hardly matters in a gale.
+    const tv = window.MHM.thermalVector && window.MHM.thermalVector(p.lng, p.lat);
+    if (tv && tv.dir) {
+      const tw = (from + 180) * Math.PI / 180, tb = tv.bearing * Math.PI / 180, ts = 0.8 + 2.4 * tv.k;
+      const vx = Math.sin(tw) * wind + Math.sin(tb) * ts, vy = Math.cos(tw) * wind + Math.cos(tb) * ts;
+      mph = Math.hypot(vx, vy); from = ((Math.atan2(vx, vy) * 180 / Math.PI) + 180 + 360) % 360;
+      props.thermal = tv.dir > 0 ? 'rising uphill' : 'sinking downhill'; props.dir = from;
+    }
     let ring;
     if (mph < 2) {
       ring = []; for (let a = 0; a <= 360; a += 30) ring.push(destination(p.lng, p.lat, a, 45));
@@ -156,6 +166,7 @@
     if (pref.cones) refreshCones();
   }
   window.MHM.onLoad(initCones);
+  window.MHM.refreshCones = () => { if (pref.cones) drawCones(); };
   $('chkCones').checked = pref.cones;
   $('chkCones').addEventListener('change', e => { pref.cones = e.target.checked; savePref(); $('coneStatus').textContent = ''; if (pref.cones) refreshCones(); else drawCones(); });
   fc.on(() => { if (pref.cones) refreshCones(); });
@@ -167,8 +178,8 @@
     const p = hit.properties, el = document.createElement('div');
     el.className = 'pop crop-pop';
     el.innerHTML = '<div class="crop-guess"><b>Wind cone' + (p.name ? ': ' + esc(p.name) : '') + '</b> (' + esc(fc.label(true)) + ')<br>' +
-      (p.calm ? 'Calm: scent pools and drifts around the pin.' : 'From ' + esc(p.from) + ' ' + p.mph + ' mph' + (p.gust > p.mph + 3 ? ', gusts ' + p.gust : '') +
-        '. Scent carries toward ' + esc(compass((+p.dir + 180) % 360)) + '.') + '</div>';
+      (p.calm ? 'Calm: scent pools and drifts around the pin.' : 'Wind from ' + esc(p.from) + ' ' + p.mph + ' mph' + (p.gust > p.mph + 3 ? ', gusts ' + p.gust : '') +
+        (p.thermal ? ', thermals ' + esc(p.thermal) : '') + '. Scent carries toward ' + esc(compass((+p.dir + 180) % 360)) + '.') + '</div>';
     return el;
   };
 

@@ -3,6 +3,7 @@
 //   Moving orange streaks: air (and scent) rising uphill, on slopes the sun is heating.
 //   Moving blue streaks:   air sinking downhill: evenings, nights, and shaded slopes early and late.
 //   Soft blue haze:        cold air settling in low spots and valley bottoms.
+// Both are plain 2D canvases over the map (like Wind flow), not a map canvas source.
 // A one-line headline says what the air is doing; the scent cones at stands (wx.js) blend in the
 // thermal drift while this is on. Light wind lets thermals rule; about 15 mph and up overrides them.
 // A model, not a measurement.
@@ -34,9 +35,10 @@
   box.innerHTML =
     '<div class="th-head"><span class="th-ico" id="thIco"></span><div><b id="thWhat">Loading…</b><span id="thSub"></span></div></div>' +
     '<p class="th-why" id="thWhy"></p>' +
-    '<div class="crop-legend" aria-hidden="true" style="padding-top:2px"><span><i style="background:#ff7a1a"></i>Rising</span><span><i style="background:#3498ff"></i>Sinking</span><span><i style="background:rgba(90,160,255,.45)"></i>Cold air settles</span></div>' +
+    '<p class="small" id="thNoRise" hidden>Red-orange (rising air) only shows when the sun is warming the slopes: sunny days, mid-morning to mid-afternoon. <button type="button" class="btn ghost" id="thNoon">See tomorrow midday</button></p>' +
+    '<div class="crop-legend" aria-hidden="true" style="padding-top:2px"><span><i style="background:#ff4818"></i>Rising</span><span><i style="background:#40a6ff"></i>Sinking</span><span><i style="background:rgba(90,160,255,.45)"></i>Cold air settles</span></div>' +
     '<p class="small" id="thCones">Turn on <b>Cones at pins</b> (Wind and weather) to see where your scent goes from each stand, wind and thermals together.</p>' +
-    '<p class="small">Moves with the Time slider. Tap the map for a spot. A prediction from terrain, sun and forecast; real air in the woods varies.</p>';
+    '<p class="small">Moves with the Time slider. Tap the map for a spot. A prediction from terrain, sun and forecast; real air in the woods varies. Terrain: AWS Terrain Tiles (USGS 3DEP); forecast: Open-Meteo.</p>';
 
   // ---- Sun position (NOAA's simplified formulas; good to a fraction of a degree) ------------------
   function sun(ms, lat, lng) {
@@ -180,14 +182,16 @@
 
   // ---- Drawing: moving streaks (like Wind flow) and a soft haze where cold air settles ----------------
   const CELLPX = 10;
-  const UP_COL = 'rgba(255,122,26,0.95)', DOWN_COL = 'rgba(52,152,255,0.95)';
+  const UP_COL = 'rgba(255,72,24,0.98)', DOWN_COL = 'rgba(64,166,255,0.98)';
+  // A pale halo on dark imagery (Hybrid, Satellite), a dark one on Topo.
+  const halo = () => { const b = document.querySelector('[data-base][aria-pressed="true"]'); return b && b.dataset.base === 'topo' ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.5)'; };
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let flowCv = null, field = null, particles = [], raf = 0, moving = false, viewStats = null;
-  function makeCanvas() {
+  let flowCv = null, shadeCv = null, field = null, particles = [], raf = 0, moving = false, viewStats = null;
+  function makeCanvas(cls, after) {
     const c = document.createElement('canvas');
-    c.className = 'thermal-flow-canvas';
-    c.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none';
-    const mc = map.getCanvas(); mc.parentNode.insertBefore(c, mc.nextSibling);
+    c.className = cls;
+    c.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;background:transparent';
+    const ref = after || map.getCanvas(); ref.parentNode.insertBefore(c, ref.nextSibling);
     return c;
   }
   function sizeCanvas() {
@@ -195,13 +199,14 @@
     flowCv.style.width = w + 'px'; flowCv.style.height = h + 'px';
     flowCv.width = Math.round(w * dpr); flowCv.height = Math.round(h * dpr);
     flowCv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+    shadeCv.style.width = w + 'px'; shadeCv.style.height = h + 'px';
     return [w, h];
   }
   const toMos = (lng, lat) => [lngToX(lng, mos.dz) - mos.tx0 * 256, latToY(lat, mos.dz) - mos.ty0 * 256];
   // Screen-space flow: px per frame and rising/sinking for each CELLPX block.
   function buildField(C) {
     const [w, h] = sizeCanvas(), cols = Math.ceil(w / CELLPX) + 1, rows = Math.ceil(h / CELLPX) + 1;
-    const fx = new Float32Array(cols * rows), fy = new Float32Array(cols * rows), sg = new Int8Array(cols * rows), kk = new Float32Array(cols * rows);
+    const fx = new Float32Array(cols * rows), fy = new Float32Array(cols * rows), sg = new Int8Array(cols * rows), kk = new Float32Array(cols * rows), pl = new Float32Array(cols * rows);
     const c = map.getCenter(), p0 = map.project(c), d = 0.001, pe = map.project([c.lng + d, c.lat]), pn = map.project([c.lng, c.lat + d]);
     const ex = [pe.x - p0.x, pe.y - p0.y], nx = [pn.x - p0.x, pn.y - p0.y], le = Math.hypot(ex[0], ex[1]) || 1, ln = Math.hypot(nx[0], nx[1]) || 1;
     ex[0] /= le; ex[1] /= le; nx[0] /= ln; nx[1] /= ln;
@@ -210,6 +215,7 @@
       const ll = map.unproject([q * CELLPX, r * CELLPX]), [px, py] = toMos(ll.lng, ll.lat);
       if (px < 0 || py < 0 || px >= mos.W || py >= mos.H) continue;
       const fl = flowAt(terrainAt(px, py), C), k = r * cols + q; n++;
+      pl[k] = fl.pool;
       if (fl.pool > 0.25) pool++;
       if (!fl.dir) continue;
       if (fl.dir > 0) up++; else dn++;
@@ -217,6 +223,11 @@
       fx[k] = (ux * ex[0] + uy * nx[0]) * sp; fy[k] = (ux * ex[1] + uy * nx[1]) * sp; sg[k] = fl.dir; kk[k] = fl.k;
     }
     field = { cols, rows, fx, fy, sg, kk, w, h };
+    // Cold-air haze: one pixel per block, stretched smooth over the map.
+    shadeCv.width = cols; shadeCv.height = rows;
+    const sg2 = shadeCv.getContext('2d'), img = sg2.createImageData(cols, rows);
+    for (let i = 0; i < pl.length; i++) if (pl[i] > 0.05) { img.data[i * 4] = 90; img.data[i * 4 + 1] = 160; img.data[i * 4 + 2] = 255; img.data[i * 4 + 3] = Math.round(100 * pl[i]); }
+    sg2.putImageData(img, 0, 0);
     viewStats = { up: up / Math.max(1, n), dn: dn / Math.max(1, n), pool: pool / Math.max(1, n) };
     flowCv.getContext('2d').clearRect(0, 0, w, h);
     const want = Math.max(300, Math.min(2200, Math.round(w * h / 420 * Math.min(1, (viewStats.up + viewStats.dn) * 1.6))));
@@ -238,7 +249,7 @@
     if (!on || moving || !field || document.hidden) return;
     const g = flowCv.getContext('2d'), f = field;
     g.globalCompositeOperation = 'destination-in'; g.fillStyle = 'rgba(0,0,0,0.92)'; g.fillRect(0, 0, f.w, f.h); g.globalCompositeOperation = 'source-over';
-    g.lineWidth = 1.8; g.lineCap = 'round';
+    g.lineCap = 'round';
     const upPath = new Path2D(), dnPath = new Path2D();
     for (const p of particles) {
       const [dx, dy, s] = at(p.x, p.y), nx = p.x + dx, ny = p.y + dy;
@@ -246,39 +257,19 @@
       const path = s > 0 ? upPath : dnPath; path.moveTo(p.x, p.y); path.lineTo(nx, ny);
       p.x = nx; p.y = ny;
     }
-    g.strokeStyle = UP_COL; g.stroke(upPath); g.strokeStyle = DOWN_COL; g.stroke(dnPath);
+    g.lineWidth = 3.6; g.strokeStyle = halo(); g.stroke(upPath); g.stroke(dnPath);
+    g.lineWidth = 2.6; g.strokeStyle = UP_COL; g.stroke(upPath); g.strokeStyle = DOWN_COL; g.stroke(dnPath);
     raf = requestAnimationFrame(frame);
   }
   function start() {
     if (reduced) { // a still picture of short strokes instead of motion
-      const g = flowCv.getContext('2d'); g.lineWidth = 2; g.lineCap = 'round';
+      const g = flowCv.getContext('2d'); g.lineWidth = 2.4; g.lineCap = 'round';
       for (let y = 10; y < field.h; y += 26) for (let x = 10; x < field.w; x += 26) { const [dx, dy, s] = at(x, y); if (!s) continue; g.strokeStyle = s > 0 ? UP_COL : DOWN_COL; g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx * 7, y + dy * 7); g.stroke(); }
       return;
     }
     if (!raf) raf = requestAnimationFrame(frame);
   }
-  function stopFlow() { if (raf) cancelAnimationFrame(raf); raf = 0; if (flowCv) flowCv.getContext('2d').clearRect(0, 0, flowCv.width, flowCv.height); }
-  let poolCanvas = null, poolPause = 0;
-  function drawPool(C) {
-    const M = mos, f = Math.min(1, 640 / Math.max(M.W, M.H)), w = Math.max(1, Math.round(M.W * f)), h = Math.max(1, Math.round(M.H * f));
-    if (!poolCanvas) poolCanvas = document.createElement('canvas');
-    poolCanvas.width = w; poolCanvas.height = h;
-    const g = poolCanvas.getContext('2d'), img = g.createImageData(w, h), d = img.data;
-    if (C.night > 0.02 || C.day < 0.98) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const p = flowAt(terrainAt((x + 0.5) / f, (y + 0.5) / f), C).pool;
-      if (p > 0.05) { const i = (y * w + x) * 4; d[i] = 90; d[i + 1] = 160; d[i + 2] = 255; d[i + 3] = Math.round(110 * p); }
-    }
-    g.putImageData(img, 0, 0);
-    const coords = [[xToLng(M.tx0 * 256, M.dz), yToLat(M.ty0 * 256, M.dz)], [xToLng((M.tx0 + M.nx) * 256, M.dz), yToLat(M.ty0 * 256, M.dz)],
-      [xToLng((M.tx0 + M.nx) * 256, M.dz), yToLat((M.ty0 + M.ny) * 256, M.dz)], [xToLng(M.tx0 * 256, M.dz), yToLat((M.ty0 + M.ny) * 256, M.dz)]];
-    const src = map.getSource('th-pool');
-    if (src) { src.setCoordinates(coords); src.play(); clearTimeout(poolPause); poolPause = setTimeout(() => { const s2 = map.getSource('th-pool'); if (s2) s2.pause(); }, 300); }
-    else {
-      map.addSource('th-pool', { type: 'canvas', canvas: poolCanvas, coordinates: coords, animate: false, attribution: 'Terrain: AWS Terrain Tiles (USGS 3DEP) · Thermals forecast: Open-Meteo' });
-      map.addLayer({ id: 'th-pool', type: 'raster', source: 'th-pool', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, map.getLayer('wind') ? 'wind' : undefined);
-    }
-  }
-
+  function stopFlow() { if (raf) cancelAnimationFrame(raf); raf = 0; if (flowCv) flowCv.getContext('2d').clearRect(0, 0, flowCv.width, flowCv.height); if (shadeCv) shadeCv.getContext('2d').clearRect(0, 0, shadeCv.width, shadeCv.height); }
   // ---- The headline -----------------------------------------------------------------------------------------
   const ICON = {
     up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l6 7h-4v10h-4V10H6z" fill="#ff7a1a"/></svg>',
@@ -299,22 +290,24 @@
     $('thWhat').textContent = what;
     $('thSub').textContent = fc.label(true) + ' · ' + (C.sun.alt > 0 ? 'sun ' + Math.round(C.sun.alt) + '° up' : 'sun down') + (C.haveWx ? ' · ' + Math.round(C.cloud) + '% cloud · wind ' + Math.round(C.wind) + ' mph' : ' · forecast not loaded');
     $('thWhy').textContent = why;
+    $('thNoRise').hidden = k === 'wind' || v.up > 0.02;
   }
-  function message(what, why) { $('thIco').innerHTML = ICON.flat; $('thIco').className = 'th-ico flat'; $('thWhat').textContent = what; $('thSub').textContent = ''; $('thWhy').textContent = why || ''; }
+  // Jump the Time slider to tomorrow (or today) around 12:30.
+  function nextNoon() { const now = new Date(), t = new Date(now); t.setHours(12, 30, 0, 0); if (t <= now) t.setDate(t.getDate() + 1); return Math.min(47, Math.floor((t - now) / 3600e3)); }
+  box.addEventListener('click', e => { if (e.target.id === 'thNoon') fc.set(nextNoon()); });
+  function message(what, why) { if ($('thNoRise')) $('thNoRise').hidden = true; $('thIco').innerHTML = ICON.flat; $('thIco').className = 'th-ico flat'; $('thWhat').textContent = what; $('thSub').textContent = ''; $('thWhy').textContent = why || ''; }
   function paintCones() { const c = $('thCones'); if (c) c.hidden = !!($('chkCones') && $('chkCones').checked); }
 
   function draw() {
     if (!on || !mos) return;
     const C = conditions(); last = C;
     if (!moving) buildField(C);
-    drawPool(C);
     headline(C);
     if (window.MHM.refreshCones) window.MHM.refreshCones();
   }
   function clearDraw() {
     stopFlow(); field = null; particles = [];
-    ['th-pool'].forEach(id => { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); });
-    clearTimeout(poolPause); poolCanvas = null;
+
   }
 
   async function refresh() {
@@ -322,11 +315,9 @@
     if (busy) { again = true; return; }
     if (map.getZoom() < MIN_ZOOM) {
       stopFlow(); field = null;
-      if (map.getLayer('th-pool')) map.setLayoutProperty('th-pool', 'visibility', 'none');
       message('Zoom in to see thermals', 'Thermals follow the shape of the land, so they show from about a mile across or closer.');
       return;
     }
-    if (map.getLayer('th-pool')) map.setLayoutProperty('th-pool', 'visibility', 'visible');
     busy = true;
     try {
       const v = viewTiles();
@@ -380,7 +371,8 @@
   function onFn() {
     if (on) return;
     on = true; box.hidden = false;
-    flowCv = makeCanvas();
+    shadeCv = makeCanvas('thermal-haze-canvas'); shadeCv.style.imageRendering = 'auto';
+    flowCv = makeCanvas('thermal-flow-canvas', shadeCv);
     map.on('movestart', onMoveStart); map.on('moveend', onMove); map.on('resize', onResize);
     document.addEventListener('visibilitychange', onVis);
     if ($('chkCones')) $('chkCones').addEventListener('change', paintCones);
@@ -392,7 +384,7 @@
     on = false; box.hidden = true;
     map.off('movestart', onMoveStart); map.off('moveend', onMove); map.off('resize', onResize); clearTimeout(moveTimer);
     document.removeEventListener('visibilitychange', onVis);
-    clearDraw(); if (flowCv) flowCv.remove(); flowCv = null;
+    clearDraw(); if (flowCv) flowCv.remove(); if (shadeCv) shadeCv.remove(); flowCv = shadeCv = null;
     mos = null; last = null; viewStats = null; tiles.clear();
     if (window.MHM.refreshCones) window.MHM.refreshCones();
   }

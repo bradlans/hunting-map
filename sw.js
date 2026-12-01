@@ -7,7 +7,7 @@
 // - Live data (wind, weather, radar, forecasts, GitHub sync) always goes to the network.
 // Pins live in the browser's own storage (pins.js), so they're there with or without signal.
 
-const VERSION = '20261130j';
+const VERSION = '20261130k';
 const SHELL = 'mhm-shell-' + VERSION;
 const RUNTIME = 'mhm-runtime-v1';
 const TILES = 'mhm-tiles-v1'; // written by offline.js

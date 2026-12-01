@@ -7,7 +7,7 @@
 // - Live data (wind, weather, radar, forecasts, GitHub sync) always goes to the network.
 // Pins live in the browser's own storage (pins.js), so they're there with or without signal.
 
-const VERSION = '20261130k';
+const VERSION = '20261130l';
 const SHELL = 'mhm-shell-' + VERSION;
 const RUNTIME = 'mhm-runtime-v1';
 const TILES = 'mhm-tiles-v1'; // written by offline.js
@@ -15,7 +15,7 @@ const CORE = [
   './', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'app.js', 'icons.js', 'pins.js', 'hap.js', 'cf.js', 'parcels.js', 'compass.js', 'measure.js', 'friends.js',
   'route.js', 'wx.js', 'radar.js', 'quick.js', 'timebar.js', 'offline.js',
-  'trees.js', 'crops.js', 'windflow.js', 'thermals.js',
+  'trees.js', 'crops.js', 'windflow.js', 'thermals.js', 'sim.js', 'simengine.js',
   'data/public_land.js', 'data/public_land_wv.js',
   'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js',
   'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css',

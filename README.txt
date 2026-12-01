@@ -1,4 +1,4 @@
-MICHIGAN HUNTING MAP - version 3 (updated Nov 29, 2026: radar, thermals, pin pictures, quick buttons)
+MICHIGAN HUNTING MAP - version 3 (updated Nov 30, 2026: hunting simulator beta)
 
 What it is
   A web map for hunting Michigan and West Virginia: satellite / hybrid / topo base maps,
@@ -127,6 +127,31 @@ Using it
                  spot. Undo, Clear, Save (keep it as a line or area in a folder), Done.
 
 Extras (bottom of the Layers tab, tap "Extras" to open)
+  Hunting      - (BETA) off by default, and off again each time the map opens; nothing loads
+  simulator      until it's switched on. A panel walks you through a hunt:
+                   Setup - which stand (your stand/blind pins, or tap a spot), where you park
+                     (your parking pins, or tap), bedding and food near the stand (from your
+                     Bedding pins and pins whose type or name says food, plot, field, corn,
+                     clover, acorns and so on; if there are none within a mile it asks you to
+                     tap them; taps aren't saved as pins), how you walk in (quietest route or
+                     draw your own), date, time at the stand, sit length, bow or gun.
+                   Scent check - your scent from the stand through the sit (real terrain from
+                     the AWS Terrain Tiles, the Open-Meteo wind and cloud forecast for that day,
+                     thermals), whether it reaches bedding, whether your walk in crosses deer
+                     travel routes or passes close to bedding, and a grade.
+                   Watch - one simulated morning or evening: deer moving between food and
+                     bedding over the terrain, bucks cruising downwind of bedding in the rut,
+                     deer spooking if they wind you, cut your trail or meet you walking in.
+                   Hunt - the same as a game: you only see near your stand, and a deer in range
+                     in legal light spirals in as a buck or doe card.
+                   Odds - 300 runs at once: chance of deer and of a buck in range, your stands
+                     compared from the same parking spot, and the best arrival time.
+                 The simulator keeps its own minute-by-minute clock, so the time bar hides
+                 while it's on. Every deer-behavior number (movement, rut dates, scent
+                 detection, how deer use bedding and food) is a PLACEHOLDER until the research
+                 is done; compare stands and times, don't trust the percentages yet. Forecast
+                 weather only reaches about 2 weeks ahead; past that, set the wind yourself.
+                 The clickable concept it grew from is docs/deer-sim-concept.html.
   Thermals     - off by default; when off, nothing for it is downloaded or run. When on,
                  predicted thermal air flow at the Time slider's hour (under Wind and
                  weather), worked out from the terrain, where the sun is, and the forecast

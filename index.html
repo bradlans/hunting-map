@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1f2a1f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Michigan Hunting Map</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -306,6 +311,27 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.4 var(--f-body); ov
 body.has-timebar .toast { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
 body.has-timebar .placebar { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
 body.has-timebar .maplibregl-ctrl-bottom-right, body.has-timebar .maplibregl-ctrl-bottom-left { bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
+/* Thermals headline (thermals.js) */
+.th-head { display: flex; gap: 10px; align-items: center; margin: 2px 0 4px; }
+.th-ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--chip); flex: none; color: var(--muted); }
+.th-ico svg { width: 26px; height: 26px; display: block; }
+.th-head b { display: block; font: 600 16px/1.15 var(--f-display); letter-spacing: .01em; }
+.th-head #thSub { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.th-why { margin: 2px 0 4px; font-size: 13px; }
+/* Offline maps (offline.js) */
+.extras-h { margin: 12px 0 2px; font: 600 13px/1.2 var(--f-display); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.offline-box .small { margin: 4px 0; }
+.off-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 6px 0; font-size: 13px; }
+.off-row label { display: inline-flex; gap: 5px; align-items: center; }
+.off-row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--blaze); margin: 0; }
+.off-row select { font: 13px var(--f-body); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 5px; }
+.off-prog { height: 6px; background: var(--chip); border-radius: 3px; overflow: hidden; margin: 6px 0 2px; }
+.off-prog div { height: 100%; width: 0; background: var(--blaze); transition: width .2s; }
+.off-list { list-style: none; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.off-list li { display: flex; align-items: center; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.off-list li .t { flex: 1; min-width: 0; font-weight: 600; font-size: 13px; }
+.off-list li .t small { display: block; font-weight: 400; color: var(--muted); font-size: 11.5px; }
+.off-list li.empty { color: var(--muted); font-size: 12.5px; }
 /* Quick buttons (quick.js): a pin on each layer row, and the pinned layers on the main screen */
 .qpin { flex: none; margin-left: auto; width: 30px; height: 30px; display: grid; place-items: center; background: none; border: 0; border-radius: 6px; color: var(--muted); opacity: .45; cursor: pointer; padding: 0; }
 .qpin:hover, .qpin:focus-visible { opacity: 1; background: var(--chip); }
@@ -577,6 +603,8 @@ body.has-timebar .maplibregl-ctrl-bottom-right, body.has-timebar .maplibregl-ctr
       <div id="thermalBox" class="extra-box" hidden></div>
       <label class="row"><input type="checkbox" id="chkCrops"><span class="lbl">Crop fields <small>(USDA)</small></span></label>
       <div id="cropBox" hidden></div>
+          <h4 class="extras-h">Offline maps</h4>
+      <div id="offlineBox" class="extra-box offline-box"></div>
     </details>
   </div>
 </aside>
@@ -681,19 +709,20 @@ body.has-timebar .maplibregl-ctrl-bottom-right, body.has-timebar .maplibregl-ctr
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="app.js?v=20261129h"></script>
-<script src="icons.js?v=20261129h"></script>
-<script src="pins.js?v=20261129h"></script>
-<script src="hap.js?v=20261129h"></script>
-<script src="cf.js?v=20261129h"></script>
-<script src="parcels.js?v=20261129h"></script>
-<script src="compass.js?v=20261129h"></script>
-<script src="measure.js?v=20261129h"></script>
-<script src="friends.js?v=20261129h"></script>
-<script src="route.js?v=20261129h"></script>
-<script src="wx.js?v=20261129h"></script>
-<script src="radar.js?v=20261129h"></script>
-<script src="quick.js?v=20261129h"></script>
-<script src="timebar.js?v=20261129h"></script>
+<script src="app.js?v=20261130j"></script>
+<script src="icons.js?v=20261130j"></script>
+<script src="pins.js?v=20261130j"></script>
+<script src="hap.js?v=20261130j"></script>
+<script src="cf.js?v=20261130j"></script>
+<script src="parcels.js?v=20261130j"></script>
+<script src="compass.js?v=20261130j"></script>
+<script src="measure.js?v=20261130j"></script>
+<script src="friends.js?v=20261130j"></script>
+<script src="route.js?v=20261130j"></script>
+<script src="wx.js?v=20261130j"></script>
+<script src="radar.js?v=20261130j"></script>
+<script src="quick.js?v=20261130j"></script>
+<script src="timebar.js?v=20261130j"></script>
+<script src="offline.js?v=20261130j"></script>
 </body>
 </html>

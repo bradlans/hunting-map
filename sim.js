@@ -125,7 +125,7 @@ body.sim-on .maplibregl-ctrl-bottom-right, body.sim-on .maplibregl-ctrl-bottom-l
 
   // ---- Map layers ------------------------------------------------------------------------------------------------
   const EMPTY = { type: 'FeatureCollection', features: [] };
-  let heatCv = null, plumeCv = null, pauseT = {};
+  let heatCv = null, plumeCv = null;
   function ensureLayers() {
     if (map.getSource('sim-pts')) return;
     ['sim-pts', 'sim-route', 'sim-deer', 'sim-hunter', 'sim-ring', 'sim-veil'].forEach(id => map.addSource(id, { type: 'geojson', data: EMPTY }));
@@ -140,20 +140,38 @@ body.sim-on .maplibregl-ctrl-bottom-right, body.sim-on .maplibregl-ctrl-bottom-l
       'circle-color': ['case', ['==', ['get', 'k'], 'buck'], '#5d3a1a', '#c29a5b'],
       'circle-stroke-color': ['case', ['==', ['get', 'b'], 1], '#e53935', '#ffffff'], 'circle-stroke-width': ['case', ['==', ['get', 'b'], 1], 3, 1.5] } });
   }
+  // The scent and deer-traffic overlays are images placed on the map (an image source), not a live
+  // canvas texture: some phones draw canvas textures as a black screen (seen with Thermals).
+  let gridCoords = null;
+  const imgBusy = {}, imgNext = {}, lastData = {};
   function gridLayers() {
     const w = S.world; if (!w) return;
-    const c = [w.toLngLat(0, 0), w.toLngLat(w.W, 0), w.toLngLat(w.W, w.H), w.toLngLat(0, w.H)];
-    ['sim-heat', 'sim-plume'].forEach(id => { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); });
+    gridCoords = [w.toLngLat(0, 0), w.toLngLat(w.W, 0), w.toLngLat(w.W, w.H), w.toLngLat(0, w.H)];
+    ['sim-heat', 'sim-plume'].forEach(id => { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); imgBusy[id] = false; imgNext[id] = null; lastData[id] = undefined; });
     heatCv = document.createElement('canvas'); plumeCv = document.createElement('canvas');
     heatCv.width = plumeCv.width = w.W; heatCv.height = plumeCv.height = w.H;
-    const before = map.getLayer('sim-veil') ? 'sim-veil' : undefined;
-    map.addSource('sim-heat', { type: 'canvas', canvas: heatCv, coordinates: c, animate: false });
-    map.addLayer({ id: 'sim-heat', type: 'raster', source: 'sim-heat', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, before);
-    map.addSource('sim-plume', { type: 'canvas', canvas: plumeCv, coordinates: c, animate: false });
-    map.addLayer({ id: 'sim-plume', type: 'raster', source: 'sim-plume', paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, before);
+  }
+  function setImage(id, url) {
+    if (!gridCoords) return;
+    if (imgBusy[id]) { imgNext[id] = url; return; }
+    imgBusy[id] = true;
+    const done = () => { map.off('sourcedata', onData); clearTimeout(tm); imgBusy[id] = false; const n = imgNext[id]; imgNext[id] = null; if (n && on) setImage(id, n); };
+    const onData = e => { if (e.sourceId === id && map.getSource(id) && map.isSourceLoaded(id)) done(); };
+    const tm = setTimeout(done, 2500);
+    map.on('sourcedata', onData);
+    const src = map.getSource(id);
+    if (src) src.updateImage({ url, coordinates: gridCoords });
+    else {
+      map.addSource(id, { type: 'image', url, coordinates: gridCoords });
+      const before = map.getLayer('sim-veil') ? 'sim-veil' : undefined;
+      // Heat first, so the plume draws on top of it.
+      const beforeId = id === 'sim-heat' && map.getLayer('sim-plume') ? 'sim-plume' : before;
+      map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': 1, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, beforeId);
+    }
   }
   function paintGrid(id, cv, data, rgb, alphaK, cut) {
-    if (!cv) return;
+    if (!cv || lastData[id] === data) return; // the same scent grid again (plumes are cached per hour)
+    lastData[id] = data;
     const g = cv.getContext('2d'), img = g.createImageData(cv.width, cv.height), d = img.data;
     if (data) {
       let mx = 0; if (alphaK === 'heat') for (let i = 0; i < data.length; i++) mx = Math.max(mx, data[i]);
@@ -163,8 +181,7 @@ body.sim-on .maplibregl-ctrl-bottom-right, body.sim-on .maplibregl-ctrl-bottom-l
       }
     }
     g.putImageData(img, 0, 0);
-    const src = map.getSource(id); if (!src) return;
-    src.play(); clearTimeout(pauseT[id]); pauseT[id] = setTimeout(() => { const s2 = map.getSource(id); if (s2) s2.pause(); }, 250);
+    setImage(id, cv.toDataURL('image/png'));
   }
   const showHeat = h => paintGrid('sim-heat', heatCv, h, [40, 90, 220], 'heat', 0.02);
   const showPlume = p => paintGrid('sim-plume', plumeCv, p, [255, 110, 20], 'plume', 0.04);
@@ -182,7 +199,8 @@ body.sim-on .maplibregl-ctrl-bottom-right, body.sim-on .maplibregl-ctrl-bottom-l
   // Keep the hunt in the part of the map the panel doesn't cover.
   function viewPad() {
     const phone = window.innerWidth < 800, h = panel.getBoundingClientRect().height;
-    return phone ? { top: 120, bottom: Math.min(window.innerHeight - 200, h + 16), left: 20, right: 60 } : { top: 80, bottom: 40, left: 370, right: 70 };
+    // Leave at least ~140 px of map between the top bar and the sheet, or fitBounds can't fit anything.
+    return phone ? { top: 110, bottom: Math.max(0, Math.min(h + 12, window.innerHeight - 110 - 140)), left: 16, right: 56 } : { top: 80, bottom: 40, left: Math.min(370, Math.max(0, window.innerWidth - 300)), right: 70 };
   }
   function frameLand() {
     const w = S.world; if (!w) return;
@@ -547,7 +565,7 @@ body.sim-on .maplibregl-ctrl-bottom-right, body.sim-on .maplibregl-ctrl-bottom-l
     on = false; savePrefs(); pick = null;
     stopAnim(); anim = null; encEl.hidden = true; panel.hidden = true; clockEl.hidden = true;
     document.body.classList.remove('sim-on');
-    removeLayers(); heatCv = plumeCv = null;
+    removeLayers(); heatCv = plumeCv = null; gridCoords = null;
   }
   window.MHM.sim = { on: onFn, off: offFn, state: () => ({ on, tab: S.tab, world: S.world && { W: S.world.W, H: S.world.H, beds: S.world.beds.length, foods: S.world.foods.length }, report: S.report, anim: anim && { i: anim.i, n: anim.res.frames.length, events: anim.res.events.length } }) };
   const box = $('chkSim'); if (box && box.checked) onFn();

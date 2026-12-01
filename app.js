@@ -77,7 +77,11 @@
       version: 8,
       glyphs: 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',
       sources: {
-        hybrid: { type: 'raster', tiles: [USGS + 'USGSImageryTopo/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 16, attribution: USGS_ATTR },
+        // Hybrid: USGS imagery under road and place-name overlays. (USGS retired its combined
+        // USGSImageryTopo service in late 2026; the overlays come from Esri's reference layers.)
+        hybrid: { type: 'raster', tiles: [USGS + 'USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 16, attribution: USGS_ATTR },
+        hybridRoads: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 18, attribution: 'Roads and places &copy; Esri' },
+        hybridLabels: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 18 },
         sat: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 19,
           attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' },
         topo: { type: 'raster', tiles: [USGS + 'USGSTopo/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 16, attribution: USGS_ATTR },
@@ -88,6 +92,8 @@
       layers: [
         { id: 'bg', type: 'background', paint: { 'background-color': '#dfe3da' } },
         { id: 'base-hybrid', type: 'raster', source: 'hybrid', layout: { visibility: 'none' } },
+        { id: 'base-hybrid-roads', type: 'raster', source: 'hybridRoads', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.85 } },
+        { id: 'base-hybrid-labels', type: 'raster', source: 'hybridLabels', layout: { visibility: 'none' } },
         { id: 'base-sat', type: 'raster', source: 'sat', layout: { visibility: 'none' } },
         { id: 'base-topo', type: 'raster', source: 'topo', layout: { visibility: 'none' } },
         { id: 'contours', type: 'raster', source: 'contours', minzoom: 11, layout: { visibility: 'none' } },
@@ -332,6 +338,7 @@
       if (map.getLayer('base-' + k)) map.setLayoutProperty('base-' + k, 'visibility', k === b ? 'visible' : 'none');
       $('base-' + k).setAttribute('aria-pressed', String(k === b));
     });
+    ['base-hybrid-roads', 'base-hybrid-labels'].forEach(id => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', b === 'hybrid' ? 'visible' : 'none'); });
     save();
   }
   function setVis(layer, on) { if (map.getLayer(layer)) map.setLayoutProperty(layer, 'visibility', on ? 'visible' : 'none'); }

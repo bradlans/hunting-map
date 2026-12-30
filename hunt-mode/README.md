@@ -20,7 +20,7 @@ Everything is on the [latest release](https://github.com/bradlans/hunting-map/re
 **Watch**
 
 1. Plug the watch into a computer with its USB cable. It shows up as a drive or device named GARMIN or Forerunner.
-2. Copy `HuntMode-fr245.prg` (or `HuntMode-fr245-music.prg` for the 245 Music) into `GARMIN/APPS`.
+2. Copy `HuntMode.prg` into `GARMIN/APPS`. The same file works for the 245 and the 245 Music.
 3. Unplug it. Hunt Mode is in the list you get when you press START.
 
 ## Use

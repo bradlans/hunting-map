@@ -1477,6 +1477,14 @@
     delete cfg.token; cfg.last = 0; cfg.error = ''; saveCfg(); editingSync = false; fillSyncForm(); setSyncStatus();
     toast('Key removed from this device');
   });
+  // Android only: hand the repo and key to the Hunt Mode app (hunt-mode/), which asks before using
+  // them. The link names that one app, so no other app or website gets the key.
+  $('huntAppRow').hidden = !/Android/i.test(navigator.userAgent) || !!window.HuntApp;
+  $('btnHuntApp').addEventListener('click', () => {
+    if (!syncReady()) return;
+    location.href = 'intent://setup#Intent;scheme=huntmode;package=io.github.bradlans.huntmode;S.repo=' + encodeURIComponent(cfg.repo) +
+      ';S.key=' + encodeURIComponent(cfg.token) + ';S.browser_fallback_url=' + encodeURIComponent('https://github.com/bradlans/hunting-map/releases/latest') + ';end';
+  });
   // Sync when the app opens, comes back to the front, or gets signal again.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && syncReady() && now() - (cfg.last || 0) > 60000) sync(false);

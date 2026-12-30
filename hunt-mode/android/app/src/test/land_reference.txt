@@ -1,0 +1,100 @@
+45.34153	-86.19989	-	
+43.9211	-85.62153	-	
+44.56543	-84.74126	-	
+45.00411	-85.54138	-	
+44.5857	-84.68985	-	
+44.77183	-84.83097	-	
+43.98401	-84.56649	-	
+44.9158	-85.45154	-	
+43.60777	-84.80391	-	
+44.43579	-84.83218	SDNR	Natural Area Dead Stream Swamp
+45.11482	-84.3552	SDNR	Pigeon River Country State Forest Area
+44.52611	-85.95433	-	
+44.877	-84.35366	-	
+44.65487	-84.91249	-	
+45.31667	-84.37601	SDNR	Pigeon River Country State Forest Area
+44.17077	-85.45551	-	
+44.1645	-84.52566	-	
+44.09528	-85.89485	USFS	Manistee National Forest
+44.08975	-85.34306	-	
+44.61474	-84.32548	USFS	Huron National Forest
+45.2557	-84.74146	-	
+44.04698	-86.08275	-	
+44.5176	-85.07874	-	
+43.8859	-85.35711	-	
+43.60976	-84.38206	-	
+44.18824	-85.46907	SDNR	Cadillac State Forest Area
+45.3487	-84.87116	-	
+43.8311	-85.17029	-	
+44.06719	-85.38876	-	
+44.3479	-85.47109	USFS	Manistee National Forest
+44.56332	-85.53486	-	
+43.96646	-84.97191	-	
+44.41567	-84.38701	-	
+44.77026	-84.47398	-	
+44.53249	-84.9313	-	
+44.87799	-85.1901	-	
+44.29344	-84.32085	-	
+44.00224	-84.78354	-	
+44.20118	-85.02628	-	
+44.28286	-85.5388	-	
+46.16342	-86.70015	-	
+43.1557	-83.34513	SFW	Lapeer State Game Area
+45.78903	-84.44052	-	
+42.6013	-82.58981	-	
+46.25829	-86.86878	SFW	Au Train Basin State Wildlife Management Area
+43.26953	-86.08707	SFW	Muskegon County Wastewater System Management Area
+43.85712	-85.95943	-	
+44.23939	-84.8308	-	
+44.61257	-85.85655	SFW	Grass Lake Flooding State Wildlife Management Area
+43.63565	-83.80668	SFW	Quanicassee State Wildlife Area
+43.59891	-85.33642	SFW	Martiny Lake State Game Area
+42.66658	-82.59408	SFW	St. Johns Marsh State Wildlife Area
+41.9151	-86.58283	SDNR	Warren Dunes State Park
+43.74616	-85.22044	-	
+43.96306	-83.20226	SFW	Rush Lake State Game Area
+45.66981	-86.71175	SDNR	Fayette State Park
+43.34035	-86.40381	-	
+43.04369	-85.48838	SDNR	Cannonsburg State Game Area
+43.39145	-83.52433	-	
+42.62422	-85.45964	-	
+44.16518	-84.74183	-	
+44.71886	-84.37046	-	
+43.9632	-83.19928	-	
+45.43313	-85.87752	SDNR	Beaver Islands State Wildlife Research Area
+46.49076	-85.09395	-	
+44.42973	-84.55555	-	
+46.15891	-87.63682	SDNR	Crystal Falls State Forest Area
+45.42271	-85.85551	SDNR	Beaver Islands State Wildlife Research Area
+43.01959	-82.59797	-	
+42.81569	-84.89328	SFW	Portland State Game Area
+43.3402	-86.40843	-	
+41.78266	-83.46997	SFW	Erie State Game Area
+45.92352	-87.7322	SFW	Hancock Creek Flooding State Wildlife Management Area
+41.79424	-83.45824	-	
+43.6133	-82.81553	-	
+46.19704	-89.2664	-	
+47.03601	-88.50024	SFW	Sturgeon River Sloughs State Wildlife Area
+43.69781	-83.2072	-	
+44.31155	-84.89993	SFW	Houghton Lake State Wildlife Research Area
+45.06532	-84.44815	SDNR	Pigeon River Country State Forest Area
+45.72698	-85.65131	-	
+44.45379	-85.47791	-	
+43.506	-83.21121	-	
+43.82379	-83.93341	-	
+44.29941	-84.79278	-	
+42.98337	-85.02071	SFW	Grand River State Game Area
+42.99629	-85.30706	SFW	Saranac-Lowell State Game Area
+44.13405	-84.527	SFW	Gladwin Game Unit and Field Trial Area of State Forest
+43.7111	-83.48008	SFW	Fish Point State Wildlife Area
+42.34338	-83.96497	SFW	Chelsea State Game Area
+44.80795	-83.37672	USFS	Huron National Forest
+46.25846	-86.86897	SFW	Au Train Basin State Wildlife Management Area
+43.55814	-83.7077	-	
+43.0349	-85.5036	SDNR	Cannonsburg State Game Area
+44.16063	-85.12569	SFW	Osceola-Missaukee Grasslands State Game Area
+42.94562	-84.42195	SDNR	Sleepy Hollow State Park
+45.40958	-87.35324	SDNR	Wells State Park
+43.72196	-85.84044	USFS	Manistee National Forest
+45.72249	-86.64084	-	
+43.96957	-83.2147	SDNR	Sleeper State Park

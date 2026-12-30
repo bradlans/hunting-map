@@ -5,11 +5,12 @@
   if (window.top !== window || window.__huntBridge || !window.HuntApp) return;
   window.__huntBridge = true;
   const SYNC = 'mhm.sync.v1', say = o => window.HuntApp.postMessage(JSON.stringify(o));
-  let temps = [], markers = [], at = 0, last = '', card = null, keeping = null;
+  let temps = [], markers = [], at = 0, last = '', card = null, keeping = null, trails = [], laterPins = false, laterTrails = false;
 
   window.HuntApp.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch (x) { return; }
-    if (m.k === 'temps') { temps = m.list || []; draw(); }
+    if (m.k === 'temps') { temps = m.list || []; laterPins = false; draw(); }
+    if (m.k === 'trails') { trails = m.list || []; laterTrails = false; drawTrails(); show(); }
     if (m.k === 'setup') {
       localStorage.setItem(SYNC, JSON.stringify({ repo: m.repo, token: m.token, last: 0, error: '' }));
       say({ k: 'setupDone' }); location.reload();
@@ -39,7 +40,43 @@
       return new window.maplibregl.Marker({ element: el }).setLngLat([t.lng, t.lat]).addTo(M.map);
     });
     if (at >= temps.length) at = 0;
-    if (temps.length) open(false); else close();
+    show();
+  }
+  // One card at a time: pins first, then trails.
+  function show() {
+    if (temps.length && !laterPins) open(false); else if (trails.length && !laterTrails) openTrail(false); else close();
+  }
+  function drawTrails() {
+    const M = window.MHM; if (!M || !M.map) return;
+    const d = { type: 'FeatureCollection', features: trails.map(t => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: t.pts } })) };
+    const s = M.map.getSource('hm-trails'); if (s) { s.setData(d); return; }
+    M.onLoad(() => {
+      if (M.map.getSource('hm-trails')) { drawTrails(); return; }
+      M.map.addSource('hm-trails', { type: 'geojson', data: d });
+      const layout = { 'line-join': 'round', 'line-cap': 'round' };
+      M.map.addLayer({ id: 'hm-trails-casing', type: 'line', source: 'hm-trails', layout, paint: { 'line-color': 'rgba(0,0,0,.6)', 'line-width': 7 } });
+      M.map.addLayer({ id: 'hm-trails', type: 'line', source: 'hm-trails', layout, paint: { 'line-color': '#ffb300', 'line-width': 4 } });
+    });
+  }
+  function openTrail(review) {
+    close(); card = document.createElement('div'); card.className = 'hm-card';
+    const h = document.createElement('b'), p = document.createElement('p'), row = document.createElement('div'); row.className = 'hm-row';
+    const t = trails[0], day = new Date(t.from).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    const clock = x => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const long = t.yards < 1000 ? t.yards + ' yd' : (t.yards / 1760).toFixed(1) + ' mi';
+    h.textContent = 'Hunt trail, ' + day + (trails.length > 1 ? ' (1 of ' + trails.length + ')' : '');
+    p.textContent = 'About ' + long + ', ' + clock(t.from) + ' to ' + clock(t.to) + '.' + (review ? '' : ' Not saved to your map yet.');
+    if (!review) { button(row, 'Later', '', () => { laterTrails = true; close(); }); button(row, 'Review', 'go', () => openTrail(true)); }
+    else {
+      const M = window.MHM, b = t.pts.reduce((q, c) => q.extend(c), new window.maplibregl.LngLatBounds(t.pts[0], t.pts[0]));
+      M.map.fitBounds(b, { padding: { top: 130, bottom: 260, left: 50, right: 70 }, maxZoom: 17 });
+      button(row, 'Delete', '', x => { if (x.dataset.sure) { say({ k: 'dropTrail', id: t.id }); return; } x.dataset.sure = 1; x.textContent = 'Tap again'; });
+      // Cancel in the editor leaves the trail waiting. The short wait lets the map store the line first.
+      button(row, 'Keep', 'go', () => {
+        close(); M.pins.saveMeasured('line', t.pts, () => setTimeout(() => say({ k: 'dropTrail', id: t.id }), 500), 'Hunt ' + day, 'Hunt trail, ' + day + ', ' + clock(t.from) + ' to ' + clock(t.to) + '.');
+      });
+    }
+    card.append(h, p, row); document.body.appendChild(card);
   }
   function close() { if (card) card.remove(); card = null; }
   function button(row, label, cls, fn) { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = cls; b.addEventListener('click', () => fn(b)); row.appendChild(b); }
@@ -50,7 +87,7 @@
     if (!review) {
       h.textContent = temps.length + (temps.length === 1 ? ' pin' : ' pins') + ' from your watch';
       p.textContent = 'Temporary until you keep them.';
-      button(row, 'Later', '', close); button(row, 'Review', 'go', () => open(true));
+      button(row, 'Later', '', () => { laterPins = true; show(); }); button(row, 'Review', 'go', () => open(true));
     } else {
       const M = window.MHM; M.map.flyTo({ center: [t.lng, t.lat], zoom: Math.max(M.map.getZoom(), 16) });
       h.textContent = 'Watch pin ' + (at + 1) + ' of ' + temps.length;
@@ -78,5 +115,8 @@
       if (window.MHM.pins.data.pins.length > k.n) say({ k: 'drop', id: k.id }); else draw();
     }).observe(document.getElementById('editorWrap'), { attributes: true, attributeFilter: ['hidden'] });
   }
+  // Backing out of saving a trail brings its card back.
+  window.addEventListener('load', () => new MutationObserver(() => { if (document.getElementById('shapeWrap').hidden) setTimeout(() => { if (!card) show(); }, 1500); })
+    .observe(document.getElementById('shapeWrap'), { attributes: true, attributeFilter: ['hidden'] }));
   if (document.readyState === 'complete') ready(); else window.addEventListener('load', ready);
 })();

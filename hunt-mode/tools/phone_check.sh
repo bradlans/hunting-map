@@ -43,6 +43,15 @@ adb shell input keyevent KEYCODE_HOME; sleep 2; P2=$(adb shell pidof $A); adb sh
 for _ in $(seq 1 10); do sleep 3; P3=$(adb shell pidof $A); [ -n "$P3" ] && [ "$P3" != "$P2" ] && break; done; sleep 3
 adb shell dumpsys activity services $A | grep -q isForeground=true && [ "$P3" != "$P2" ] && echo "ok: hunt resumed ($P2 then $P3)" || { echo "MISSING: hunt did not resume"; BAD=$((BAD+1)); }
 adb logcat -d -s HuntMode:I | grep -q "resumed, start kept: true" && echo "ok: start kept" || { echo "MISSING: start kept"; BAD=$((BAD+1)); }
+# Walk on, end the hunt, and save the trail as a line on the map.
+N1=$(adb shell run-as $A wc -l files/trail-now.csv | awk '{print $1}')
+adb shell am start -W -n $A/.MainActivity >/dev/null
+for i in $(seq 1 8); do adb emu geo fix -86.02$(printf %02d $((90-i*3))) 42.5712 >/dev/null; sleep 2; done
+N2=$(adb shell run-as $A wc -l files/trail-now.csv | awk '{print $1}'); echo "trail steps before restart $N1, after $N2"
+[ "${N1:-0}" -ge 5 ] && [ "${N2:-0}" -gt "$N1" ] && echo "ok: trail grew across the restart" || { echo "MISSING: trail did not grow"; BAD=$((BAD+1)); }
+tap "End hunt"; see "End this hunt?"; tap "End hunt"; tap "Later"; see "Hunt trail"; tap "Review"; sleep 3; shot 9-trail
+tap "Keep"; see "Save line"; shot 10-trail-save; tap "Save"; sleep 3; shot 11-trail-saved
+[ -z "$(adb shell run-as $A ls files/trails)" ] && echo "ok: trail handed to the map" || { echo "MISSING: trail still waiting"; BAD=$((BAD+1)); }
 adb shell dumpsys activity exit-info $A | head -30 > shots/exit-info.txt
 adb logcat -d -b crash -v time > shots/crash.txt
 adb logcat -d -v time | grep -E 'HuntMode|HuntWatch|AndroidRuntime|chromium' | sed -E 's/test_key[a-z_0-9]*/KEY/g' > shots/log.txt

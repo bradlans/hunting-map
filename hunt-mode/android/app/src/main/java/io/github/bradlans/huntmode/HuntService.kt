@@ -40,6 +40,9 @@ class HuntService : Service(), LocationListener {
     private var fix: Location? = null
     private val track = ArrayDeque<Location>()
     private var frame: Frame? = null
+    private lateinit var trails: Trails
+    private lateinit var trail: Trail
+    private var trailDue = true // the watch needs the whole trail: a new hunt, or its app just opened
     @Volatile private var forecast: Forecast? = null
     @Volatile private var terrain: Terrain? = null
     @Volatile private var land: Land? = null
@@ -68,6 +71,7 @@ class HuntService : Service(), LocationListener {
         // Android can close the app mid-hunt and restart it; keep the same starting point when it does.
         if (resumed) frame = store.huntStart()?.let { Frame(it.first, it.second) } else store.saveStart(null)
         Log.i(TAG, if (resumed) "resumed, start kept: ${frame != null}" else "started")
+        trails = Trails(filesDir); if (!resumed) trails.finish(); trail = Trail(trails.current)
         friendsApi = Friends(store)
         light = LegalLight(assets.open("legal_light.json").bufferedReader().use { it.readText() })
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "huntmode:hunt").apply { acquire() }
@@ -84,6 +88,7 @@ class HuntService : Service(), LocationListener {
         // A rough network fix never replaces a recent GPS one.
         if (f != null && l.accuracy > 60 && l.accuracy > f.accuracy * 1.5 && l.elapsedRealtimeNanos - f.elapsedRealtimeNanos < 30_000_000_000L) return
         fix = l; track.addLast(l)
+        trail.add(l.latitude, l.longitude, if (l.hasAccuracy()) l.accuracy else 99f, l.time)
         while (track.size > 900) track.removeFirst()
         if (frame == null && l.accuracy < 40) { frame = Frame(l.latitude, l.longitude); store.saveStart(l.latitude to l.longitude); pinsKey = "" }
     }
@@ -102,6 +107,7 @@ class HuntService : Service(), LocationListener {
         if (l != null && f != null) {
             val moved = sentFix?.let { distanceYards(it.latitude, it.longitude, l.latitude, l.longitude) } ?: 1e9
             if (moved > 3 && now - sentAt >= 2000 || now - sentAt > 12_000) { sentAt = now; sentFix = l; watch.send("p", position(l, f)) }
+            if (trailDue) { trailDue = false; watch.send("r", mapOf("r" to Trail.simplify(trail.steps, 110).flatMap { listOf(f.x(it.lng).roundToInt(), f.y(it.lat).roundToInt()) })) }
             sendPins(l, f, now)
         }
         if (now - infoAt > 45_000) sendInfo(now)
@@ -178,7 +184,7 @@ class HuntService : Service(), LocationListener {
     // ---- From the watch ------------------------------------------------------------------------
     private fun fromWatch(m: Map<*, *>) {
         when (m["k"]) {
-            "hi" -> { pinsKey = ""; landAt = null; sentAt = 0; infoAt = 0 } // the app just opened: send everything
+            "hi" -> { pinsKey = ""; landAt = null; sentAt = 0; infoAt = 0; trailDue = true } // the app just opened: send everything
             "pin" -> mark(m)
             "undo" -> { store.removeTemp("w" + m["id"]); pinsKey = "" }
         }
@@ -212,6 +218,7 @@ class HuntService : Service(), LocationListener {
             "Weather" to (w?.let { "${it.temp.roundToInt()}°F, ${Forecast.words(it.code).lowercase()}, wind ${compass(it.from)} ${it.wind.roundToInt()} mph" + if (wxAt == 0L) " (saved forecast)" else "" } ?: "Not loaded; needs signal"),
             "Thermals" to (t?.let { mapOf(Air.RISING to "Rising uphill", Air.FALLING to "Falling downhill", Air.MIXED to "Turning over", Air.STILL to "Weak", Air.WIND to "Wind in charge")[it.air] + if (terrain == null) " (typical hill; terrain not loaded)" else "" } ?: "Needs the forecast"),
             "Land" to (d?.let { if (it.status == 0) "No public land mapped here" else "${it.name} (${it.kind})" } ?: "Waiting for GPS"),
+            "Trail" to (if (trail.yards < 1000) "${trail.yards.roundToInt()} yd walked" else "%.1f mi walked".format(Locale.US, trail.yards / 1760)),
             "Pins from the map" to store.pins().size.toString(),
             "Watch" to (watch.watchName.ifEmpty { "None found" } + if (watch.lastHeard > 0) ", last heard ${clock(watch.lastHeard)}" else "")))
     }
@@ -231,6 +238,7 @@ class HuntService : Service(), LocationListener {
             main.removeCallbacksAndMessages(null)
             try { gps.removeUpdates(this) } catch (e: Exception) { }
             watch.stop(); io.shutdownNow()
+            trails.finish()
             wake?.let { if (it.isHeld) it.release() }
         }
         super.onDestroy()

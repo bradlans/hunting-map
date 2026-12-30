@@ -146,6 +146,7 @@ class Model {
                 if (trail.size() > 240) { var s = []; for (var i = 0; i < trail.size(); i += 2) { if (i >= 120 || i % 4 == 0) { s.add(trail[i]); s.add(trail[i + 1]); } } trail = s; }
             }
         } else if (t.equals("n")) { pins = m["n"]; }
+        else if (t.equals("r")) { trail = m["r"]; } // the whole trail so far, or empty for a new hunt
         else if (t.equals("e")) { edges = m["e"]; }
         else if (t.equals("i")) {
             if (m["l"] != null) { light = m["l"]; }

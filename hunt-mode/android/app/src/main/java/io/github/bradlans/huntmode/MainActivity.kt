@@ -37,6 +37,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var button: Button
     private var page: JavaScriptReplyProxy? = null
     private var shownTemps = ""
+    private lateinit var trails: Trails
+    private var shownTrails = listOf<String>()
     private var retryAt = 0L
     private val ui = Handler(Looper.getMainLooper())
     private var geo: (() -> Unit)? = null
@@ -57,6 +59,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         store = Store(this)
+        trails = Trails(filesDir)
+        if (HuntService.running == null) trails.rescue(System.currentTimeMillis())
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
         web = WebView(this)
         root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -69,7 +73,7 @@ class MainActivity : ComponentActivity() {
                 if (r.isForMainFrame) try { startActivity(Intent(Intent.ACTION_VIEW, r.url).addCategory(Intent.CATEGORY_BROWSABLE)) } catch (e: ActivityNotFoundException) { }
                 return true
             }
-            override fun onPageStarted(v: WebView, url: String, i: android.graphics.Bitmap?) { page = null; shownTemps = "" }
+            override fun onPageStarted(v: WebView, url: String, i: android.graphics.Bitmap?) { page = null; shownTemps = ""; shownTrails = listOf() }
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
                 if (r.isForMainFrame) { retryAt = SystemClock.elapsedRealtime() + 8000; v.loadDataWithBaseURL(null, "<body style='background:#17221a;color:#f2f5ef;font:18px system-ui;padding:40px 24px'><h2>The map needs signal the first time</h2><p>After it has opened once, it works offline. Hunt mode below still works.</p><p><a style='color:#ffb300' href='$MAP'>Try again</a></p>", "text/html", "utf-8", null) }
             }
@@ -115,7 +119,7 @@ class MainActivity : ComponentActivity() {
         askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION) + if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray())
     }
     private fun toggle() {
-        if (HuntService.running != null) AlertDialog.Builder(this).setTitle("End this hunt?").setMessage("The watch stops getting updates. Pins you marked are kept.").setPositiveButton("End hunt") { _, _ -> HuntService.stop(this); show() }.setNegativeButton("Keep hunting", null).show()
+        if (HuntService.running != null) AlertDialog.Builder(this).setTitle("End this hunt?").setMessage("The watch stops getting updates. Your trail and the pins you marked are kept for you to look over.").setPositiveButton("End hunt") { _, _ -> HuntService.stop(this); show() }.setNegativeButton("Keep hunting", null).show()
         else withLocation { HuntService.start(this); ui.postDelayed({ show() }, 500) }
     }
     private fun details() {
@@ -134,6 +138,8 @@ class MainActivity : ComponentActivity() {
         (dot.background as GradientDrawable).setColor(when (s?.lightOn) { true -> 0xFF35D05A.toInt(); false -> 0xFFFF4B3E.toInt(); null -> DIM })
         val t = store.tempsJson().toString()
         if (t != shownTemps) page?.let { shownTemps = t; it.postMessage(JSONObject().put("k", "temps").put("list", store.tempsJson()).toString()) }
+        val r = trails.names()
+        if (r != shownTrails) page?.let { shownTrails = r; it.postMessage(JSONObject().put("k", "trails").put("list", trails.json()).toString()) }
     }
     private val loop = object : Runnable { override fun run() { show(); if (retryAt != 0L && SystemClock.elapsedRealtime() > retryAt) { retryAt = 0; web.loadUrl(MAP) }; ui.postDelayed(this, 1500) } }
     override fun onStart() { super.onStart(); web.onResume(); ui.post(loop) }
@@ -146,8 +152,9 @@ class MainActivity : ComponentActivity() {
         page = reply
         when (m.optString("k")) {
             "pins" -> { m.optJSONArray("pins")?.let { store.savePins(it) }; store.repo = m.optString("repo"); store.token = m.optString("token"); store.me = m.optString("me") }
-            "ready" -> { shownTemps = ""; if (store.pendingSetup.isNotEmpty()) reply.postMessage(store.pendingSetup) }
+            "ready" -> { shownTemps = ""; shownTrails = listOf(); if (store.pendingSetup.isNotEmpty()) reply.postMessage(store.pendingSetup) }
             "setupDone" -> { store.pendingSetup = ""; Toast.makeText(this, "Pins connected", Toast.LENGTH_SHORT).show() }
+            "dropTrail" -> trails.delete(m.optString("id"))
             "drop" -> store.removeTemp(m.optString("id"))
         }
         show()

@@ -4,7 +4,7 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "io.github.bradlans.huntmode"; minSdk = 26; targetSdk = 34
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt(); versionName = "1.0.$versionCode"
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt(); versionName = "1.1.$versionCode"
     }
     buildFeatures { buildConfig = true }
     signingConfigs { create("release") {

@@ -89,6 +89,8 @@ class MainActivity : ComponentActivity() {
         web.loadUrl(MAP)
         setup(intent)
         if (BuildConfig.DEBUG && intent.getBooleanExtra("autostart", false)) toggle()
+        // For the emulator check only: a pin as if it came from the watch.
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("testpin", false)) store.addTemp(TempPin("wtest", System.currentTimeMillis(), 42.5712, -86.0308, 4, "Marked from the watch (test)."))
     }
 
     private fun bar(): View {

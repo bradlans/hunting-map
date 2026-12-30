@@ -1,25 +1,42 @@
 #!/bin/bash
-# Starts the debug app on an emulator, walks a short way, and saves screenshots and the log.
-mkdir -p shots; A=io.github.bradlans.huntmode
+# Starts the debug app on an emulator, walks a short way, connects made-up pin storage, reviews a
+# made-up watch pin, and saves screenshots and the log. Fails if a step's words never appear.
+mkdir -p shots; A=io.github.bradlans.huntmode; BAD=0
+shot() { adb exec-out screencap -p > "shots/$1.png"; }
+ui() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml > shots/ui.xml; }
+where() { python3 - "$1" <<'P'
+import re,sys
+s=open('shots/ui.xml',encoding='utf8',errors='ignore').read()
+for n in re.findall(r'<node [^>]*>',s):
+    if re.search(r'(text|content-desc)="[^"]*'+re.escape(sys.argv[1]),n,re.I):
+        a,b,c,d=map(int,re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n).groups())
+        if c>a and d>b: print((a+c)//2,(b+d)//2); break
+P
+}
+see() { for _ in 1 2 3 4 5; do ui; XY=$(where "$1"); [ -n "$XY" ] && { echo "ok: $1"; return 0; }; sleep 1; done; echo "MISSING: $1"; cp shots/ui.xml "shots/missing-$BAD.xml"; shot "missing-$BAD"; BAD=$((BAD+1)); return 1; }
+tap() { see "$1" && adb shell input tap $XY && sleep 2; }
 adb install -r debug.apk
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $A android.permission.$p; done
 adb emu geo fix -86.0300 42.5700
-adb logcat -c
-adb shell am start -n $A/.MainActivity --ez autostart true
-for i in $(seq 1 14); do adb emu geo fix -86.03$(printf %02d $i) 42.57$(printf %02d $i) >/dev/null; sleep 2; done
-adb exec-out screencap -p > shots/1-map.png
+adb logcat -G 8M; adb logcat -c
+adb shell am start -W -n $A/.MainActivity --ez autostart true --ez testpin true
+for i in $(seq 1 12); do adb emu geo fix -86.03$(printf %02d $i) 42.57$(printf %02d $i) >/dev/null; sleep 2; done
+P1=$(adb shell pidof $A); shot 1-map
 adb shell input keyevent KEYCODE_SLEEP; sleep 12
 adb shell dumpsys activity services $A | grep -E 'isForeground|ServiceRecord' | tee shots/service-screen-off.txt
-adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; sleep 3
-adb exec-out screencap -p > shots/2-back.png
-adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb pull /sdcard/u.xml shots/ui.xml >/dev/null
-XY=$(python3 - <<'P'
-import re
-s=open('shots/ui.xml').read(); m=re.search(r'content-desc="Hunt mode details"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',s)
-print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else print(400,2200)
-P
-)
-adb shell input tap $XY; sleep 3; adb exec-out screencap -p > shots/3-details.png
-adb logcat -d -v time HuntMode:V HuntWatch:V AndroidRuntime:E chromium:I '*:S' > shots/log.txt
-tail -60 shots/log.txt
-! grep -q 'FATAL EXCEPTION' shots/log.txt
+adb shell input keyevent KEYCODE_WAKEUP; sleep 1; adb shell wm dismiss-keyguard; sleep 2; shot 2-back
+adb shell dumpsys activity activities | grep -m3 -E 'ResumedActivity|topResumed'
+adb shell am start -W -n $A/.MainActivity >/dev/null; sleep 1
+tap "Hunt mode details"; see "Pin storage"; shot 3-details; tap "Close"
+tap "Review"; shot 4-review; tap "Keep"; see "Marked from the watch"; shot 5-keep
+# The same kind of link the map's button makes, with a made-up key.
+adb shell "am start -W -c android.intent.category.BROWSABLE 'intent://setup#Intent;scheme=huntmode;package=$A;S.repo=example%2Fexample-pins;S.key=test_key_not_real_0123456789;end'"
+sleep 2; see "example/example-pins"; shot 6-connect; tap "Connect"; sleep 6; shot 7-connected
+tap "Hunt mode details"; see "example/example-pins"; shot 8-storage
+P2=$(adb shell pidof $A); echo "app process $P1 then $P2"; [ -n "$P1" ] && [ "$P1" = "$P2" ] || { echo "APP RESTARTED"; BAD=$((BAD+1)); }
+adb shell dumpsys activity exit-info $A | head -30 | tee shots/exit-info.txt
+adb logcat -d -b crash -v time > shots/crash.txt
+adb logcat -d -v time | grep -E 'HuntMode|HuntWatch|AndroidRuntime|chromium' | sed -E 's/test_key[a-z_0-9]*/KEY/g' > shots/log.txt
+tail -40 shots/log.txt | cut -c1-240
+grep -q "$A" shots/crash.txt && { echo CRASHED; cat shots/crash.txt; BAD=$((BAD+1)); }
+echo "problems: $BAD"; [ "$BAD" = 0 ]

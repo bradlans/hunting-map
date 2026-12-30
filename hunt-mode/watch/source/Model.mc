@@ -50,13 +50,12 @@ class Model {
         Sensor.enableSensorEvents(method(:onSensor));
         _timer = new Timer.Timer();
         _timer.start(method(:onTick), 500, true);
-        say({ "k" => "hi" });
         Demo.run(self);
     }
     function stop() { _timer.stop(); Sensor.enableSensorEvents(null); }
 
     function now() { return Time.now().value(); }
-    function say(m) { try { Communications.transmit(m, null, new Sent()); } catch (e) { } }
+    function say(m) { if (Demo.QUIET) { return; } try { Communications.transmit(m, null, new Sent()); } catch (e) { } }
     function linked() { return heardAt != 0 && now() - heardAt < 40; }
     function fixAge() { return now() - fixAt; }
 
@@ -77,7 +76,8 @@ class Model {
         _ticks++;
         readCompass(Sensor.getInfo());
         var t = now();
-        if (_ticks % 60 == 0) { say({ "k" => linked() ? "hb" : "hi" }); }
+        // The first hello waits until the app is on screen.
+        if (_ticks == 2 || _ticks % 60 == 0) { say({ "k" => linked() ? "hb" : "hi" }); }
         if (_queue.size() > 0 && _ticks % 16 == 0) { sendPin(_queue[0]); }
         if (_ticks % 4 == 0) { watchLight(t); }
         WatchUi.requestUpdate();

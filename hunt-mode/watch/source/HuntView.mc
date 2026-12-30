@@ -16,6 +16,7 @@ class HuntView extends WatchUi.View {
     const R = Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER;
     const TINY = Graphics.FONT_XTINY; const SMALL = Graphics.FONT_TINY; const MED = Graphics.FONT_MEDIUM;
     hidden var m; hidden var w; hidden var h; hidden var _g;
+    hidden var _deg = (0xB0).toChar().toString();
 
     function initialize(model) { View.initialize(); m = model; }
 
@@ -29,7 +30,7 @@ class HuntView extends WatchUi.View {
         else if (m.page == 2) { airPage(dc); }
         else if (m.page == 3) { lightPage(dc); }
         else { landPage(dc); }
-        if (m.heardAt != 0) { dots(dc); }
+        if (m.heardAt != 0 && m.page != 3) { dots(dc); }
         if (m.note != null) { if (m.now() < m.noteUntil) { banner(dc); } else { m.note = null; m.undoId = null; } }
     }
 
@@ -61,7 +62,8 @@ class HuntView extends WatchUi.View {
     hidden function airColor(k) { return k == 0 ? WARM : k == 1 ? COOL : k == 2 ? AMBER : DIM; }
     hidden function dots(dc) {
         for (var i = 0; i < m.PAGES; i++) {
-            var a = Math.toRadians(270 + (2 - i) * 5);
+            var a = Math.toRadians(236 + (2 - i) * 5);
+            dc.setColor(BG, Graphics.COLOR_TRANSPARENT); dc.fillCircle(px(a, w / 2 - 6), py(a, w / 2 - 6), 6);
             dc.setColor(i == m.page ? INK : FAINT, Graphics.COLOR_TRANSPARENT); dc.fillCircle(px(a, w / 2 - 6), py(a, w / 2 - 6), i == m.page ? 3 : 2);
         }
     }
@@ -125,10 +127,10 @@ class HuntView extends WatchUi.View {
         for (var i = m.pins.size() - 1; i >= 0; i--) {
             var p = m.pins[i]; var dx = (p[4] - m.x) * k; var dy = (p[5] - m.y) * k; var d = m.far(dx, dy); var out = d > rad - 6;
             var isGoal = g != null && p[0] == g[0];
-            if (out && !isGoal && (!big || p[6] == 3)) { continue; }
+            if (out && !isGoal && p[6] == 3) { continue; }
             if (out) { dx = dx * (rad - 6) / d; dy = dy * (rad - 6) / d; }
             var sx = cx + dx * c - dy * s; var sy = cy - (dx * s + dy * c);
-            var pr = big ? (out ? 5 : 9) : (isGoal ? 6 : 4);
+            var pr = big ? (out ? 5 : 9) : (isGoal ? 6 : out ? 2 : 4);
             dc.setColor(BG, Graphics.COLOR_TRANSPARENT); dc.fillCircle(sx, sy, pr + 3);
             dc.setColor(isGoal ? INK : FAINT, Graphics.COLOR_TRANSPARENT); dc.fillCircle(sx, sy, pr + 2);
             var col = shade(p[3]); dc.setColor(col, Graphics.COLOR_TRANSPARENT); dc.fillCircle(sx, sy, pr);
@@ -159,7 +161,15 @@ class HuntView extends WatchUi.View {
     hidden function autoRange() {
         if (m.range != 0) { return m.range; }
         var g = m.goal(); if (g == null) { return 300; }
-        var d = m.yards(g) * 1.25; var steps = [100, 200, 300, 500, 800, 1200, 2000];
+        // Wide enough for the pin you're heading to and the three nearest, but never past half a mile for those.
+        var near = [99999.0, 99999.0, 99999.0];
+        for (var i = 0; i < m.pins.size(); i++) {
+            if (m.pins[i][6] == 3) { continue; }
+            var y = m.yards(m.pins[i]);
+            for (var j = 0; j < 3; j++) { if (y < near[j]) { var o = near[j]; near[j] = y; y = o; } }
+        }
+        var d = m.yards(g); for (var j = 0; j < 3; j++) { if (near[j] > d && near[j] < 900) { d = near[j]; } }
+        d = d * 1.2; var steps = [100, 200, 300, 500, 800, 1200, 2000];
         for (var i = 0; i < steps.size(); i++) { if (d <= steps[i]) { return steps[i]; } }
         return 2000;
     }
@@ -181,7 +191,7 @@ class HuntView extends WatchUi.View {
         } else { text(dc, 40, 113, TINY, "--", FAINT, C); }
         // Right: thermals. Up = rising uphill, down = falling downhill.
         thermal(dc, w - 40, 96, 13);
-        if (m.wx != null) { icon(dc, w - 50, 123, m.wx[2]); text(dc, w - 37, 123, SMALL, m.wx[0] + "°", INK, L); }
+        if (m.wx != null) { text(dc, w - 41, 122, SMALL, m.wx[0] + _deg, INK, C); icon(dc, w - 44, 142, m.wx[2]); }
         // The pin you're heading for.
         var g = m.goal(); var lost = m.x == null || m.fixAge() > 60;
         if (!m.linked()) { text(dc, cx, 180, SMALL, "Phone lost", AMBER, C); text(dc, cx, 200, TINY, "Last known shown", DIM, C); }
@@ -207,7 +217,7 @@ class HuntView extends WatchUi.View {
         var r = autoRange();
         map(dc, w / 2, h / 2, w / 2 - 20, r, true);
         rim(dc);
-        text(dc, w / 2, h - 32, TINY, r + " yd", DIM, C);
+        dc.setColor(BG, Graphics.COLOR_TRANSPARENT); dc.fillRectangle(w / 2 - 30, h - 40, 60, 16); text(dc, w / 2, h - 32, TINY, r + " yd", INK, C);
         if (m.x == null) { text(dc, w / 2, h / 2 + 30, SMALL, "Finding GPS", AMBER, C); }
         else if (m.fixAge() > 60) { text(dc, w / 2, 36, TINY, "GPS " + m.fixAge() / 60 + " min old", AMBER, C); }
     }
@@ -251,13 +261,13 @@ class HuntView extends WatchUi.View {
         text(dc, cx, 103, TINY, clock(m.light[i]) + " - " + clock(m.light[i + 1]) + "  " + m.light[4], DIM, C);
         if (m.wx == null) { text(dc, cx, 150, TINY, "Weather needs signal", DIM, C); return; }
         dc.setColor(FAINT, Graphics.COLOR_TRANSPARENT); dc.drawLine(40, 117, 200, 117);
-        icon(dc, 58, 134, m.wx[2]); text(dc, 76, 134, SMALL, m.wx[0] + "°", INK, L);
+        icon(dc, 58, 134, m.wx[2]); text(dc, 76, 134, SMALL, m.wx[0] + _deg, INK, L);
         text(dc, 112, 134, TINY, fit(dc, m.wx[10], TINY, 100), DIM, L);
-        text(dc, cx, 154, TINY, "Rain/snow " + m.wx[8] + "%  " + (m.wx[9] > 10 ? "Baro up" : m.wx[9] < -10 ? "Baro down" : "Baro steady"), m.wx[8] >= 50 ? AMBER : DIM, C);
+        text(dc, cx, 153, TINY, "Rain/snow " + m.wx[8] + "%  " + (m.wx[9] > 10 ? "Baro up" : m.wx[9] < -10 ? "Baro down" : "Baro steady"), m.wx[8] >= 50 ? AMBER : DIM, C);
         if (m.hours != null) {
             for (var j = 0; j < 3 && j * 5 + 4 < m.hours.size(); j++) {
                 var x = cx + (j - 1) * 48;
-                text(dc, x, 173, TINY, clock(m.hours[j * 5]), DIM, C); icon(dc, x - 11, 191, m.hours[j * 5 + 2]); text(dc, x + 3, 191, TINY, m.hours[j * 5 + 1] + "°", INK, L);
+                text(dc, x, 171, TINY, clock(m.hours[j * 5]), DIM, C); icon(dc, x - 11, 194, m.hours[j * 5 + 2]); text(dc, x + 3, 194, TINY, m.hours[j * 5 + 1] + _deg, INK, L);
             }
         }
     }

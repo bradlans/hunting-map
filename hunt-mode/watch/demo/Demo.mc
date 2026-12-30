@@ -6,6 +6,7 @@ import Toybox.Timer;
 
 // Simulator only: made-up spots and weather, stepping through every screen every 3 seconds.
 module Demo {
+    const QUIET = true; // the simulator freezes on a send when no phone is attached
     var m; var t; var n = 0;
     function run(model) { m = model; t = new Timer.Timer(); t.start(new Lang.Method(Demo, :step), 3000, true); }
     function get(d) { var x = new Communications.PhoneAppMessage(); x.data = d; m.onPhone(x); }

@@ -36,10 +36,17 @@ Tap **Start hunt** on the phone, allow precise location, and put the phone in yo
 
 Pins from the watch stay temporary until you open the phone app and tap **Review**, then **Keep** or **Delete**.
 
+Hunt Mode records your trail for the whole hunt, with the screen off, and draws it on the watch's big map page. After you tap **End hunt**, tap **Review** on the trail's card to keep or delete it. A kept trail is an ordinary line on your map and syncs like one. Pick the folder with care: a shared folder shares the trail.
+
+## Update
+
+Install the new `hunt-mode.apk` over the old one; pins and settings stay. Copy the new `HuntMode.prg` over the old one in `GARMIN/APPS`.
+
 ## Know before you rely on it
 
 - The legal light times are the DNR's 2026 **deer** hours with its county adjustments, September 12, 2026 to January 31, 2027. Other game can have different hours. Outside those dates, or outside Michigan, the times are worked out as 30 minutes either side of the sun and the watch doesn't call them DNR.
 - Land lines are approximate. "No public land mapped" doesn't prove land is private, and Hunting Access Program and Commercial Forest land isn't on the watch. Follow posted signs.
+- Trails leave out rough GPS fixes and small wandering, so the distance is approximate.
 - Thermals are an estimate from the time, sun, wind, cloud and slope.
 - North comes from the watch's own compass. Calibrate it on the watch if it looks off.
 

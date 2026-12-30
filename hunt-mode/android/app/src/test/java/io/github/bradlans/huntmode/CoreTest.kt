@@ -85,4 +85,24 @@ class CoreTest {
         assertNull(f.at((t - 60) * 1000)); assertEquals(60, f.chance(t * 1000, 3))
     }
     @Test fun distances() { assertEquals(121.5, distanceYards(44.0, -85.0, 44.001, -85.0), 0.3); assertEquals("SW", compass(225.0)); assertEquals("N", compass(359.0)) }
+
+    @Test fun trailSurvivesARestart() {
+        val dir = java.nio.file.Files.createTempDirectory("trail").toFile(); val all = Trails(dir); val t = Trail(all.current)
+        val far = 0.0001 // about 12 yards of latitude
+        for (i in 0 until 40) { assertTrue(t.add(42.57 + i * far, -86.03, 5f, 1000L + i)); assertFalse("standing still", t.add(42.57 + i * far + 0.00002, -86.03, 5f, 1000L + i)) }
+        assertFalse("rough fix", t.add(42.7, -86.03, 60f, 5000)); assertFalse("inside the GPS error", t.add(42.57 + 40 * far, -86.03, 20f, 5000))
+        all.current.appendText("42.58,-86") // cut short
+        val again = Trail(all.current); assertEquals(40, again.steps.size); assertEquals(t.yards, again.yards, 0.5); assertEquals(39 * 12.15, t.yards, 3.0)
+        all.finish(); assertFalse(all.current.exists()); assertEquals(listOf("t1000.csv"), all.names())
+        all.delete("../trail-now"); all.delete("t1000"); assertTrue(all.names().isEmpty())
+        Trail(all.current).add(42.57, -86.03, 5f, 1); all.finish(); assertTrue("too short", all.names().isEmpty())
+    }
+    @Test fun trailKeepsItsShape() {
+        val straight = (0..500).map { Step(42.5 + it * 0.0001, -86.0, it.toLong()) }
+        assertEquals(2, Trail.simplify(straight, 110).size)
+        val r = java.util.Random(4); var la = 42.5; var ln = -86.0; var way = 0.0
+        val walk = (0..6000).map { way += (r.nextDouble() - .5); la += 0.0001 * kotlin.math.cos(way); ln += 0.00013 * kotlin.math.sin(way); Step(la, ln, it.toLong()) }
+        for (most in listOf(110, 300)) { val s = Trail.simplify(walk, most); assertTrue(s.size in 20..most); assertSame(walk.first(), s.first()); assertSame(walk.last(), s.last()) }
+        val corner = listOf(Step(42.5, -86.0, 0), Step(42.505, -86.0, 1), Step(42.505, -85.99, 2), Step(42.5, -86.0, 3)); assertEquals(4, Trail.simplify(corner, 110).size)
+    }
 }

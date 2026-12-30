@@ -31,7 +31,7 @@ adb shell dumpsys activity activities | grep -m3 -E 'ResumedActivity|topResumed'
 adb shell am start -W -n $A/.MainActivity >/dev/null; sleep 1
 tap "Hunt mode details"; see "Pin storage"; shot 3-details; tap "Close"
 # Wait for the map itself; the emulator has no signal for its first minute or so.
-for _ in 1 2 3; do see "Layers and Pins" && break; done; BAD=0; see "Layers and Pins"
+B=$BAD; for _ in 1 2 3; do see "Layers and Pins" && break; done; BAD=$B; see "Layers and Pins"
 tap "Review"; shot 4-review; tap "Keep"; see "Marked from the watch"; shot 5-keep
 # The same kind of link the map's button makes, with a made-up key.
 adb shell "am start -W -c android.intent.category.BROWSABLE 'intent://setup#Intent;scheme=huntmode;package=$A;S.repo=example%2Fexample-pins;S.key=test_key_not_real_0123456789;end'"

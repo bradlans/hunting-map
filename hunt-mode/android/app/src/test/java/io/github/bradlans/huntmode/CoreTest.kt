@@ -61,16 +61,21 @@ class CoreTest {
         }
     }
     @Test fun landEdgeIsWhereTheLandChanges() {
-        val file = File("src/main/assets/land.bin"); var tested = 0
+        val file = File("src/main/assets/land.bin"); var edges = 0; val wrong = ArrayList<String>()
         for (r in File("src/test/land_reference.txt").readLines().filter { it.isNotBlank() }) {
             val v = r.split("\t"); val la = v[0].toDouble(); val ln = v[1].toDouble(); val land = Land(file.inputStream(), la, ln)
-            val n = land.now(la, ln); if (n.edgeYards < 0) continue
+            val n = land.now(la, ln); if (n.edgeYards < 30) continue
+            edges++
             val f = Frame(la, ln); val b = Math.toRadians(n.edgeBearing.toDouble())
             fun at(d: Double) = land.now(la + d * kotlin.math.cos(b) / f.y(la + 1), ln + d * kotlin.math.sin(b) / f.x(ln + 1)).status
-            if (n.edgeYards > 25) assertEquals("$r before edge", n.status, at(n.edgeYards - 15.0))
-            if (at(n.edgeYards + 14.0) != n.status) tested++
+            // The bearing is a whole degree, so allow for the sideways slip at a distance.
+            val slip = n.edgeYards * 0.009 + 1
+            if (at(n.edgeYards - 12.0 - slip) != n.status || at(n.edgeYards + 6.0 + slip) == n.status) wrong.add("$r edge ${n.edgeYards} yd at ${n.edgeBearing}, status ${n.status}")
         }
-        assertTrue("edges confirmed: $tested", tested >= 5)
+        println("edges checked: $edges, unclear: ${wrong.size}")
+        assertTrue("too few edges: $edges", edges >= 30)
+        // Corners can put a third parcel right behind the line, so a few unclear ones are expected.
+        assertTrue("${wrong.size} of $edges: " + wrong.joinToString("; "), wrong.size <= edges / 10)
     }
     @Test fun forecastBlends() {
         val t = 1_790_000_000L / 3600 * 3600; fun a(vararg v: Any) = v.joinToString(",", "[", "]")

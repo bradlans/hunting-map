@@ -13,6 +13,7 @@ android {
     buildTypes { release { isMinifyEnabled = false; if (System.getenv("KEYSTORE_FILE") != null) signingConfig = signingConfigs.getByName("release") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
+    testOptions { unitTests.all { it.testLogging { events("passed", "failed", "standardOut"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } } }
     androidResources { noCompress += "bin" }
 }
 dependencies {

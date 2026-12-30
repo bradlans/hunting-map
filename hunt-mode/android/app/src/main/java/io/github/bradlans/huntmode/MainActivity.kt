@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.webkit.*
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var button: Button
     private var page: JavaScriptReplyProxy? = null
     private var shownTemps = ""
+    private var retryAt = 0L
     private val ui = Handler(Looper.getMainLooper())
     private var geo: (() -> Unit)? = null
     private var files: ValueCallback<Array<Uri>>? = null
@@ -69,7 +71,7 @@ class MainActivity : ComponentActivity() {
             }
             override fun onPageStarted(v: WebView, url: String, i: android.graphics.Bitmap?) { page = null; shownTemps = "" }
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
-                if (r.isForMainFrame) v.loadDataWithBaseURL(null, "<body style='background:#17221a;color:#f2f5ef;font:18px system-ui;padding:40px 24px'><h2>The map needs signal the first time</h2><p>After it has opened once, it works offline. Hunt mode below still works.</p><p><a style='color:#ffb300' href='$MAP'>Try again</a></p>", "text/html", "utf-8", null)
+                if (r.isForMainFrame) { retryAt = SystemClock.elapsedRealtime() + 8000; v.loadDataWithBaseURL(null, "<body style='background:#17221a;color:#f2f5ef;font:18px system-ui;padding:40px 24px'><h2>The map needs signal the first time</h2><p>After it has opened once, it works offline. Hunt mode below still works.</p><p><a style='color:#ffb300' href='$MAP'>Try again</a></p>", "text/html", "utf-8", null) }
             }
         }
         web.webChromeClient = object : WebChromeClient() {
@@ -133,7 +135,7 @@ class MainActivity : ComponentActivity() {
         val t = store.tempsJson().toString()
         if (t != shownTemps) page?.let { shownTemps = t; it.postMessage(JSONObject().put("k", "temps").put("list", store.tempsJson()).toString()) }
     }
-    private val loop = object : Runnable { override fun run() { show(); ui.postDelayed(this, 1500) } }
+    private val loop = object : Runnable { override fun run() { show(); if (retryAt != 0L && SystemClock.elapsedRealtime() > retryAt) { retryAt = 0; web.loadUrl(MAP) }; ui.postDelayed(this, 1500) } }
     override fun onStart() { super.onStart(); web.onResume(); ui.post(loop) }
     override fun onStop() { super.onStop(); ui.removeCallbacks(loop); web.onPause(); CookieManager.getInstance().flush() }
     override fun onDestroy() { web.destroy(); super.onDestroy() }

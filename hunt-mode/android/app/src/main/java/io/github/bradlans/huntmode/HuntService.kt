@@ -57,14 +57,18 @@ class HuntService : Service(), LocationListener {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { stopSelf(); return START_NOT_STICKY }
         try { ServiceCompat.startForeground(this, 1, note(), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0) }
         catch (e: Exception) { Log.w(TAG, "foreground", e); stopSelf(); return START_NOT_STICKY }
-        begin()
+        begin(resumed = i == null)
         return START_STICKY
     }
 
     @SuppressLint("MissingPermission", "WakelockTimeout")
-    private fun begin() {
+    private fun begin(resumed: Boolean) {
         running = this
-        store = Store(this); friendsApi = Friends(store)
+        store = Store(this)
+        // Android can close the app mid-hunt and restart it; keep the same starting point when it does.
+        if (resumed) frame = store.huntStart()?.let { Frame(it.first, it.second) } else store.saveStart(null)
+        Log.i(TAG, if (resumed) "resumed, start kept: ${frame != null}" else "started")
+        friendsApi = Friends(store)
         light = LegalLight(assets.open("legal_light.json").bufferedReader().use { it.readText() })
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "huntmode:hunt").apply { acquire() }
         gps = getSystemService(LocationManager::class.java)
@@ -81,7 +85,7 @@ class HuntService : Service(), LocationListener {
         if (f != null && l.accuracy > 60 && l.accuracy > f.accuracy * 1.5 && l.elapsedRealtimeNanos - f.elapsedRealtimeNanos < 30_000_000_000L) return
         fix = l; track.addLast(l)
         while (track.size > 900) track.removeFirst()
-        if (frame == null && l.accuracy < 40) { frame = Frame(l.latitude, l.longitude); pinsKey = "" }
+        if (frame == null && l.accuracy < 40) { frame = Frame(l.latitude, l.longitude); store.saveStart(l.latitude to l.longitude); pinsKey = "" }
     }
     override fun onProviderDisabled(p: String) {}
     override fun onProviderEnabled(p: String) {}

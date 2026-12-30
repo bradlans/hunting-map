@@ -17,6 +17,9 @@ class Store(c: Context) {
     var me: String get() = p.getString("me", "") ?: ""; set(v) = p.edit().putString("me", v).apply()
     /** Kept only until the map page has saved them itself. */
     var pendingSetup: String get() = p.getString("setup", "") ?: ""; set(v) = p.edit().putString("setup", v).apply()
+    /** Where this hunt began, as text so no precision is lost. */
+    fun saveStart(at: Pair<Double, Double>?) { p.edit().putString("start", at?.let { "${it.first},${it.second}" } ?: "").apply() }
+    fun huntStart(): Pair<Double, Double>? = (p.getString("start", "") ?: "").split(",").mapNotNull { it.toDoubleOrNull() }.takeIf { it.size == 2 }?.let { it[0] to it[1] }
     val pinsVersion get() = p.getInt("pinsV", 0)
 
     fun savePins(a: JSONArray) {
